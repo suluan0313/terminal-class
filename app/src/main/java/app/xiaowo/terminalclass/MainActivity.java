@@ -62,24 +62,36 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** 替页面把“问老师”的请求发出去。由系统直接发，不受网页跨域限制。 */
+    /** 替页面联网：发问（post）和向服务商要模型清单（get）。由系统直接发，不受网页跨域限制。 */
     private final class Bridge {
         @JavascriptInterface
-        public void post(final String id, final String url, final String key, final String body) {
+        public void post(String id, String url, String key, String body) {
+            send(id, "POST", url, key, body);
+        }
+
+        @JavascriptInterface
+        public void get(String id, String url, String key) {
+            send(id, "GET", url, key, null);
+        }
+
+        private void send(final String id, final String method, final String url, final String key, final String body) {
             new Thread(() -> {
                 int status = -1;
                 String text;
                 HttpURLConnection c = null;
                 try {
                     c = (HttpURLConnection) new URL(url).openConnection();
-                    c.setRequestMethod("POST");
+                    c.setRequestMethod(method);
                     c.setConnectTimeout(15000);
                     c.setReadTimeout(90000);
-                    c.setDoOutput(true);
-                    c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                    c.setRequestProperty("Accept", "application/json");
                     c.setRequestProperty("Authorization", "Bearer " + key);
-                    try (OutputStream o = c.getOutputStream()) {
-                        o.write(body.getBytes(StandardCharsets.UTF_8));
+                    if (body != null) {
+                        c.setDoOutput(true);
+                        c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                        try (OutputStream o = c.getOutputStream()) {
+                            o.write(body.getBytes(StandardCharsets.UTF_8));
+                        }
                     }
                     int code = c.getResponseCode();
                     InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();

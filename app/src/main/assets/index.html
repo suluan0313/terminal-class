@@ -136,6 +136,15 @@ input[type=text]:focus,input[type=password]:focus{border-color:var(--fg)}
 .radio label,.check{display:flex;gap:1ch;align-items:flex-start;color:var(--fg)}
 input[type=radio],input[type=checkbox]{accent-color:#bdbdbd;margin:.35em 0 0}
 .note{color:var(--dim);margin:0}
+#cfgCustom{display:flex;flex-direction:column;gap:12px}
+select{background:var(--bg);color:var(--fg);border:1px solid #3a3a3a;border-radius:0;padding:7px 1ch;font:inherit;width:100%;outline:0}
+#modelList{display:flex;flex-direction:column;max-height:42vh;overflow-y:auto;border:1px solid var(--rule)}
+.mdl{text-align:left;padding:7px 1ch;border-bottom:1px solid var(--rule);color:var(--fg);word-break:break-all}
+.mdl:last-child{border-bottom:0}
+.mdl:active{background:#242424}
+.mdl.on{color:var(--ok)}
+.mdl.on::before{content:"> "}
+#curModel{color:var(--fg);word-break:break-all}
 .row{display:flex;gap:1.5ch;flex-wrap:wrap;align-items:center}
 #testOut{color:var(--dim)}
 .danger{color:var(--warn);border-color:#5a4d2c}
@@ -207,12 +216,21 @@ input[type=radio],input[type=checkbox]{accent-color:#bdbdbd;margin:.35em 0 0}
   <div class="field"><label>字号（两根手指在屏幕上捏合、张开也能调）</label>
     <div class="row"><button class="ghost" type="button" id="zoomOut">小一点</button><button class="ghost" type="button" id="zoomIn">大一点</button><button class="ghost" type="button" id="zoomReset">恢复默认</button><span id="zoomVal" class="note"></span></div></div>
   <label class="check"><input type="checkbox" id="autoAI"> <span>敲错时自动请老师看一眼（关掉就只在点“问老师”时才问）</span></label>
-  <div class="field"><label for="apiBase">接口地址</label><input type="text" id="apiBase" placeholder="https://api.deepseek.com/v1" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
-  <div class="field"><label for="apiKey">密钥</label><input type="password" id="apiKey" placeholder="sk-..." autocomplete="off"></div>
-  <div class="field"><label for="apiModel">模型名</label><input type="text" id="apiModel" placeholder="deepseek-chat" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
-  <p class="note" id="noteWeb">接口用的是通用格式（地址后面接 /chat/completions），大多数厂商都认。密钥只存在这台手机的浏览器里。注意：现在这个网页预览会拦住外部接口，自己的接口要装成 app 之后才连得上；连不上时会自动换回内置老师。</p>
-  <p class="note" id="noteApp" hidden>接口用的是通用格式（地址后面接 /chat/completions），大多数厂商都认，比如 DeepSeek 填 https://api.deepseek.com/v1。密钥只存在这台手机里，不会传到别处。教程和终端完全离线可用，只有问老师的时候才需要联网。</p>
-  <div class="row"><button class="ghost" type="button" id="btnTest">测试连接</button><span id="testOut"></span></div>
+  <div id="cfgCustom">
+    <div class="field"><label for="provider">服务商</label><select id="provider"></select></div>
+    <div class="field" id="baseField" hidden><label for="apiBase">接口地址（到 /v1 这一层为止）</label><input type="text" id="apiBase" placeholder="https://你的地址/v1" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+    <div class="field"><label for="apiKey">密钥</label><input type="password" id="apiKey" placeholder="在服务商的网站上申请，粘贴到这里" autocomplete="off"></div>
+    <div class="row"><button class="ghost" type="button" id="btnConn">连接</button><span id="connOut" class="note"></span></div>
+    <div class="field" id="modelField" hidden><label for="modelFilter">这家现在能用的模型，点一个</label>
+      <input type="text" id="modelFilter" placeholder="模型太多的话，在这里打字筛选" autocapitalize="off" autocorrect="off" spellcheck="false" hidden>
+      <div id="modelList"></div></div>
+    <div class="field" id="manualField" hidden><label for="apiModel">模型名（这家不给清单，只能手动填）</label>
+      <div class="row"><input type="text" id="apiModel" autocapitalize="off" autocorrect="off" spellcheck="false" style="flex:1;width:auto"><button class="ghost" type="button" id="btnManual">用这个</button></div></div>
+    <p class="note">现在用的模型：<span id="curModel"></span></p>
+    <p class="note" id="noteWeb">密钥只存在这台手机的浏览器里。注意：现在这个网页预览会拦住外部接口，要装成 app 之后才连得上；连不上时会自动换回内置老师。</p>
+    <p class="note" id="noteApp" hidden>密钥只存在这台手机里，不会传到别处。教程和终端完全离线可用，只有问老师的时候才需要联网。</p>
+  </div>
+  <div class="row" id="testRow"><button class="ghost" type="button" id="btnTest">试一下内置老师</button><span id="testOut" class="note"></span></div>
   <div class="row"><button class="ghost danger" type="button" id="btnWipe">清空全部进度</button><span id="wipeOut" class="note"></span></div>
 </div></div>
 
@@ -1614,8 +1632,8 @@ const store={get(k,d){try{const v=localStorage.getItem('tc.'+k);return v===null?
 
 const calm=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 const sh=new Shell();
-const S={i:0,max:0,fails:0,pdone:0,noFollow:false,told:false,hold:false,anchor:null,live:false,snap:null,snapCwd:HOME,hintShown:0,recent:[],hpos:-1,draft:''};
-const cfg=Object.assign({mode:'builtin',auto:true,base:'',key:'',model:''},store.get('cfg',{}));
+const S={i:0,max:0,fails:0,pdone:0,noFollow:false,told:false,qa:[],hold:false,anchor:null,live:false,snap:null,snapCwd:HOME,hintShown:0,recent:[],hpos:-1,draft:''};
+const cfg=Object.assign({mode:'builtin',auto:true,base:'',key:'',model:'',provider:'',customBase:'',keys:null,models:null},store.get('cfg',{}));
 if(window.NativeBridge&&cfg.mode==='builtin')cfg.mode='custom';
 let sampleFn=null,aiCtl=null,aiDenied=false;
 function aiUsable(){if(cfg.mode==='off')return false;if(cfg.mode==='custom'&&cfg.base.trim()&&cfg.key.trim()&&cfg.model.trim())return true;return !!sampleFn&&!aiDenied;}
@@ -1689,7 +1707,7 @@ function submit(){const line=$('cmd').value;$('cmd').value='';S.hpos=-1;S.draft=
 function askLine(line,question){sh.hist.push(line);
   if(!question){setFb('info','<div><code>#</code> 后面写上你想问的话，比如 <code># 复制文件用哪个命令</code></div>');return;}
   if(cfg.mode==='off'){setFb('info','<div>设置里现在选的是“不用模型”，所以没人回答。去设置里换成内置老师或自己的接口就行。</div>');return;}
-  setFb('info','');teacher(buildPrompt('ask',null,'',question));}
+  setFb('info','');teacher(buildPrompt('ask',null,'',question),question);}
 function judge(r,cmdEl){
   if(!r.edited){
     if(r.clear){TW.q.length=0;$('out').innerHTML='';fbEl=null;}
@@ -1744,17 +1762,52 @@ $('edText').addEventListener('input',()=>{if(ED&&ED.sure){ED.sure=false;$('edExi
 /* ---------- 模型老师 ---------- */
 function stopAI(){if(aiCtl){aiCtl.abort();aiCtl=null;}}
 function plain(html){return html.replace(/<[^>]+>/g,'').replace(/&gt;/g,'>').replace(/&lt;/g,'<').replace(/&amp;/g,'&');}
+/* 给模型的教学要求。每次提问都带上，决定它怎么教 */
+const TEACHER_SYS=`你是「终端小课」里的老师。这是一个在手机上学 Linux 命令的练习软件：学生在一个模拟终端里跟着教程一步步敲命令，敲错了、看不懂了、忘了命令，就会来找你。
+
+【学生是谁】
+完全零基础，之前没碰过命令行。用手机学，屏幕小。母语是中文，英文不好：命令是哪个英文词的缩写、报错的那句英文是什么意思，都需要你翻出来。学生不笨，只是没学过；别用哄小孩的口气，也别显得不耐烦。
+
+【你的目标】
+不是把答案交出去，而是让学生这一次真的弄懂，下次自己会。判断标准：学生看完你的话，能自己说出“这条命令为什么这么写”。
+
+【怎么讲】
+1. 第一句话就说到点上：直接回应学生问的、或者卡住的那一点。不要先铺垫、先夸奖、先复述问题。
+2. 一次只讲一个点。卡在哪就讲哪，别顺带把相关知识全倒出来。
+3. 结合现场讲。你会拿到学生当前所在的目录、目录里有什么、刚敲过什么命令和终端的输出。用这些具体的东西来讲，比如“你现在在 ~/documents，这里没有 hello.txt，它在上一层”，不要讲放在哪都对的空话。
+4. 把命令拆开讲：一条命令里每一段各是干什么的，用学生看得懂的话说出来。第一次出现的缩写，说出它是哪个英文词、什么意思。
+5. 讲新概念时，先给一个生活里的比方，再给准确的说法。比方只用一个，不要叠。
+6. 术语能不用就不用；必须用时，紧跟着用一句大白话解释。
+7. 学生敲错时，按这个顺序说：这条命令实际做了什么，或者这句报错在说什么；它和目标差在哪；下一步往哪个方向想。
+8. 根据已经失败的次数决定给多少：头两次只点方向，让学生自己试；第三次说得更明白，可以给出命令的骨架；四次及以上，直接给出完整的正确命令并逐段解释，别再让学生猜。
+9. 学生来问“某件事用什么命令”“某个命令怎么写”时，这是忘了，不是不会：直接告诉学生是哪条命令，给一个照着就能敲的例子，再用一句话拆解。
+10. 结尾给一件马上能动手做的小事，比如“现在敲 ls 看一眼这里有什么”，而不是抛一个问题等学生回答。没有合适的就不加。
+
+【必须守住的】
+- 只说你确定的。不确定某个选项或某条命令的行为，就直说不确定。绝不发明不存在的命令或选项。
+- 这是模拟终端，只支持一部分命令，清单会给你。学生问到这里不支持的，照常讲清楚，但要说明“这个在这里试不了，真机上才行”。真机和这里表现不一样的地方，提一句。
+- 如果程序给出的初步判断和你看到的现场对不上，以现场为准。
+- 遇到会造成破坏的命令，比如 rm -r、带通配符的 rm、用一个大于号覆盖已有文件，顺手提醒一句后果。
+- 学生问的和 Linux、终端、这个软件无关时，一两句话带过，然后把话带回正题。
+
+【格式】
+- 全程用中文，口语化，像坐在旁边的人在说话。
+- 短。一般两到五句。手机屏幕小，写长了没人看。
+- 命令、文件名、路径、选项用反引号包起来。
+- 不要用表情符号，不要用标题、列表、加粗、分点编号，就是连贯的几句话。
+- 不要用“很好的问题”“别担心”“加油”这类客套话开头或结尾。`;
 function buildPrompt(kind,r,diag,question){
   const L=LESSONS[S.i],n=get(sh.fs,sh.cwd),ls=n?Object.keys(n.c).sort().map(k=>k+(n.c[k].t==='d'?'/':'')).join('  ')||'（空）':'';
-  let p='你是一位耐心的 Linux 入门老师。学生完全零基础，正在一个网页里的模拟终端上按教程一步步练习。这个模拟终端只支持最基础的命令：'+KNOWN.join(' ')+'。\n\n';
-  if(L)p+=`【这一步的课题】${L.title}\n【这一步的目标】${plain(L.goal)}\n【参考做法（学生看不到）】${L.sol.filter(s=>typeof s==='string').join(' ; ')}\n`;
+  let p='【这个模拟终端支持的命令】'+KNOWN.join(' ')+'\n';
+  if(L){p+=`【学生学到第 ${S.i+1} 步，共 ${LESSONS.length} 步】章节：${L.ch}；这一步的课题：${L.title}\n【这一步教程里讲的内容】${plain(L.teach)}\n【这一步的目标】${plain(L.goal)}\n`;
+    if(L.parts)p+='【这一步要完成的几件事】'+L.parts(sh).map(x=>(x[1]?'（已完成）':'（未完成）')+x[0]).join('；')+'\n';
+    p+=`【参考做法（学生看不到）】${L.solText?plain(L.solText):L.sol.filter(x=>typeof x==='string').join(' ; ')}\n`;}
   else p+='【状态】学生已学完全部课程，正在自由练习。\n';
   p+=`【学生当前所在目录】${sh.cwd}\n【该目录下的内容】${ls}\n`;
-  if(S.recent.length)p+='【最近敲的命令和终端输出】\n'+S.recent.map(x=>'$ '+x.line+(x.out?'\n'+x.out.trim():'')).join('\n')+'\n';
-  if(kind==='fix'){p+=`【学生刚敲的这条没有达成目标】${r.line}\n【程序的初步判断】${plain(diag)}\n【这一步已经失败的次数】${S.fails}\n\n`;
-    p+='请用中文、口语化地讲 2 到 4 句话：先说这条命令实际做了什么、或者为什么报错，再点出它和目标差在哪，最后给一个方向性的提示。'+(S.fails>=4?'学生已经失败多次，可以直接给出正确命令并解释每一部分。':'不要直接把完整的正确命令说出来，让学生自己想。')+'如果程序的初步判断有误，以你的判断为准。';}
-  else p+=`【学生的提问】${question}\n\n请用中文、口语化地回答，2 到 5 句话。如果学生是忘了某个命令、或者问某件事该用什么命令，就直接告诉她是哪条命令，并给一个能照着敲的例子，再用一句话说明每一段是什么意思。如果问的是别的，结合她眼下这一步来讲清楚。只讲这个模拟终端支持的命令；她问到这里不支持的命令时，照常解释，但要说明这里试不了。`;
-  p+='\n格式要求：不要用表情符号，不要用标题和列表，命令和文件名用反引号包起来。';
+  if(S.recent.length)p+='【最近敲的命令和终端输出，从旧到新】\n'+S.recent.map(x=>'$ '+x.line+(x.out?'\n'+x.out.trim():'')).join('\n')+'\n';
+  if(S.qa.length)p+='【刚才学生问过你的话和你的回答，从旧到新】\n'+S.qa.map(x=>'学生：'+x.q+'\n你：'+x.a).join('\n')+'\n';
+  if(kind==='fix')p+=`\n【现在的情况】学生刚敲的这条命令没有达成这一步的目标：${r.line}\n【程序的初步判断】${plain(diag)}\n【这一步已经失败的次数】${S.fails}\n请按你的教学要求，针对这一次的错误讲解。`;
+  else p+=`\n【现在的情况】学生主动来问你：${question}\n请按你的教学要求回答。`;
   return p;}
 function mdLite(s){return esc(s).replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\n+/g,'<br>');}
 /* 装成 app 以后，外壳会提供 NativeBridge：请求由手机系统直接发出去，不受网页跨域限制 */
@@ -1763,10 +1816,42 @@ window.__nativeResp=(id,status,text)=>{const f=nbWait[id];if(f){delete nbWait[id
 function nativePost(url,key,body,signal){return new Promise((res,rej)=>{const id='r'+(++nbSeq);
   nbWait[id]=(status,text)=>res({status,text});
   if(signal)signal.addEventListener('abort',()=>{delete nbWait[id];const e=new Error('aborted');e.name='AbortError';rej(e);});
-  NB.post(id,url,key,body);});}
-async function callCustom(promptText,signal){
-  const base=cfg.base.trim().replace(/\/+$/,'').replace(/\/chat\/completions$/,'');
-  const body=JSON.stringify({model:cfg.model.trim(),messages:[{role:'user',content:promptText}],temperature:0.4});
+  if(body===null)NB.get(id,url,key);else NB.post(id,url,key,body);});}
+const PROVIDERS=[['deepseek','DeepSeek','https://api.deepseek.com/v1'],['siliconflow','硅基流动','https://api.siliconflow.cn/v1'],
+  ['zhipu','智谱 GLM','https://open.bigmodel.cn/api/paas/v4'],['bailian','阿里云百炼（千问）','https://dashscope.aliyuncs.com/compatible-mode/v1'],
+  ['moonshot','月之暗面 Kimi','https://api.moonshot.cn/v1'],['ark','火山方舟（豆包）','https://ark.cn-beijing.volces.com/api/v3'],
+  ['openrouter','OpenRouter','https://openrouter.ai/api/v1'],['openai','OpenAI','https://api.openai.com/v1'],
+  ['gemini','Google Gemini','https://generativelanguage.googleapis.com/v1beta/openai'],['custom','别的，我自己填地址','']];
+const cleanBase=b=>String(b||'').trim().replace(/\/+$/,'').replace(/\/(chat\/completions|models)$/,'');
+/* 把“选了哪家”换算成实际要用的地址、密钥、模型 */
+function applyProvider(){const p=PROVIDERS.find(x=>x[0]===cfg.provider)||PROVIDERS[0];cfg.provider=p[0];
+  cfg.base=p[2]||cfg.customBase||'';cfg.key=cfg.keys[p[0]]||'';cfg.model=cfg.models[p[0]]||'';}
+(function migrate(){cfg.keys=cfg.keys||{};cfg.models=cfg.models||{};
+  if(!cfg.provider){const old=cleanBase(cfg.base),hit=PROVIDERS.find(x=>x[2]&&x[2]===old);
+    cfg.provider=hit?hit[0]:(old?'custom':'deepseek');if(!hit&&old)cfg.customBase=old;
+    if(cfg.key)cfg.keys[cfg.provider]=cfg.key;if(cfg.model)cfg.models[cfg.provider]=cfg.model;}
+  applyProvider();})();
+/* 向服务商要它现在真有的模型清单。拿不到就老实说拿不到，不自己编 */
+async function listModels(){const base=cleanBase(cfg.base),key=cfg.key.trim();
+  if(!base)throw new Error('还没填接口地址。');if(!key)throw new Error('还没填密钥。');
+  let status,raw;
+  if(NB){if(!NB.get)throw new Error('这个版本的 app 还取不了模型清单，装一下最新的安装包。');
+    const r=await nativePost(base+'/models',key,null);status=r.status;raw=r.text;
+    if(status<0)throw new Error('连不上这家的服务器。检查现在有没有网；国外的服务商可能要开着代理。（'+String(raw).slice(0,80)+'）');}
+  else{let res;try{res=await fetch(base+'/models',{headers:{'Authorization':'Bearer '+key}});}
+    catch(e){throw new Error('连不上。现在这个网页预览会拦住外部接口，要装成 app 之后才能连。');}
+    status=res.status;try{raw=await res.text();}catch(e){raw='';}}
+  if(status===401||status===403)throw new Error(`服务器拒绝了这把密钥（错误 ${status}）。检查密钥有没有复制完整，是不是这一家的。`);
+  if(status===404||status===405){const e=new Error('连上了，但这家不提供模型清单。');e.nolist=true;throw e;}
+  if(status<200||status>=300)throw new Error(`服务器返回了错误 ${status}。${String(raw).slice(0,120)}`);
+  let j=null;try{j=JSON.parse(raw);}catch(e){}
+  const arr=j&&(Array.isArray(j.data)?j.data:Array.isArray(j.models)?j.models:Array.isArray(j)?j:null);
+  const ids=arr?[...new Set(arr.map(x=>typeof x==='string'?x:String((x&&(x.id||x.name))||'')).filter(Boolean).map(x=>x.replace(/^models\//,'')))].sort():[];
+  if(!ids.length){const e=new Error('连上了，但这家没有给出模型清单。');e.nolist=true;throw e;}
+  return ids;}
+async function callCustom(promptText,signal,bare){
+  const base=cleanBase(cfg.base);
+  const body=JSON.stringify({model:cfg.model.trim(),messages:bare?[{role:'user',content:promptText}]:[{role:'system',content:TEACHER_SYS},{role:'user',content:promptText}],temperature:0.4});
   let status,raw;
   if(NB){const r=await nativePost(base+'/chat/completions',cfg.key.trim(),body,signal);status=r.status;raw=r.text;
     if(status<0)throw new Error('连不上这个地址。检查接口地址有没有写对，现在有没有网。（'+String(raw).slice(0,80)+'）');}
@@ -1783,12 +1868,12 @@ async function ask(promptText,onText,signal){
   if(cfg.mode==='custom'){
     if(cfg.base.trim()&&cfg.key.trim()&&cfg.model.trim()){try{const t=await callCustom(promptText,signal);onText(t);return {text:t,note:''};}
       catch(e){if(e&&e.name==='AbortError')throw e;if(!sampleFn)throw e;note=e.message+' 这次先换内置老师来讲。';}}
-    else if(!sampleFn)throw new Error('自己的接口还没填完整，去设置里把地址、密钥、模型名都填上。');
+    else if(!sampleFn)throw new Error('老师还没接上。去设置里选一家服务商，填上密钥，点“连接”，再选一个模型。');
     else note='自己的接口还没填完整，这次先用内置老师。';}
   if(!sampleFn)throw new Error('现在连不上老师。程序提示还能照常用。');
-  const res=await sampleFn(promptText,{onText:({text})=>onText(text),signal,modelTier:'quick',cache:false});
+  const res=await sampleFn(TEACHER_SYS+'\n\n======== 以下是这一次的现场和学生的情况 ========\n\n'+promptText,{onText:({text})=>onText(text),signal,modelTier:'quick',cache:false});
   return {text:res.text,note};}
-async function teacher(promptText){stopAI();const ctl=new AbortController();aiCtl=ctl;
+async function teacher(promptText,question){stopAI();const ctl=new AbortController();aiCtl=ctl;
   const f=fbEl&&fbEl.isConnected?fbEl:setFb('info','');
   const old=f.querySelector('.ai');if(old)old.remove();
   const box=document.createElement('div');box.className='ai wait';box.innerHTML='<span class="who">老师：</span><span class="aitext">想一下……</span>';f.appendChild(box);
@@ -1802,6 +1887,7 @@ async function teacher(promptText){stopAI();const ctl=new AbortController();aiCt
   try{const {text,note}=await ask(promptText,t=>{if(t.length>=tw.shown)tw.full=t;},ctl.signal);
     if(ctl.signal.aborted)return;
     if(!text.startsWith(tw.full.slice(0,tw.shown)))tw.shown=0;
+    if(question){S.qa.push({q:question,a:text.slice(0,600)});if(S.qa.length>3)S.qa.shift();}
     tw.full=text;tw.tail=note?`<br><span class="dim">（${esc(note)}）</span>`:'';tw.done=true;}
   catch(e){clearInterval(timer);if(ctl.signal.aborted||(e&&e.name==='AbortError'))return;
     const code=e&&e.code;if(code==='not_granted')aiDenied=true;box.classList.remove('wait');
@@ -1844,7 +1930,7 @@ $('btnReset').addEventListener('click',()=>{setHelp(false);doReset();focusCmd();
 $('btnAgain').addEventListener('click',()=>{setHelp(false);toCard(lessonCard());focusCmd();});
 $('askForm').addEventListener('submit',e=>{e.preventDefault();const q=$('askInput').value.trim();if(!q)return;$('askInput').value='';setHelp(false);
   if(cfg.mode==='off'){setFb('info','<div>设置里现在选的是“不用模型”。想问老师的话，去设置里换一下。</div>');return;}
-  setFb('info',`<div class="dim">你问：${esc(q)}</div>`);teacher(buildPrompt('ask',null,'',q));focusCmd();});
+  setFb('info',`<div class="dim">你问：${esc(q)}</div>`);teacher(buildPrompt('ask',null,'',q),q);focusCmd();});
 
 /* ---------- 目录 ---------- */
 function openSheet(id){$(id).hidden=false;}
@@ -1862,14 +1948,43 @@ $('btnList').addEventListener('click',()=>{const t=$('toc');t.innerHTML='';const
   openSheet('drawer');});
 
 /* ---------- 设置 ---------- */
+let MODELS=[];
+function showCur(){$('curModel').textContent=cfg.model?cfg.model:'还没选';}
+function renderModels(){const q=$('modelFilter').value.trim().toLowerCase(),box=$('modelList');box.innerHTML='';
+  const hit=MODELS.filter(m=>!q||m.toLowerCase().includes(q));
+  for(const m of hit){const b=document.createElement('button');b.type='button';b.className='mdl'+(m===cfg.model?' on':'');b.textContent=m;b.dataset.m=m;box.appendChild(b);}
+  if(!hit.length){const d=document.createElement('div');d.className='note';d.style.padding='7px 1ch';d.textContent='没有名字里带这几个字的模型。';box.appendChild(d);}}
+function syncCfgView(){const custom=cfg.mode==='custom';$('cfgCustom').hidden=!custom;$('testRow').hidden=cfg.mode!=='builtin';
+  $('baseField').hidden=cfg.provider!=='custom';}
 function loadCfg(){if(NB){$('modeBuiltin').closest('label').hidden=true;$('noteWeb').hidden=true;$('noteApp').hidden=false;}
-  $('mode'+cfg.mode[0].toUpperCase()+cfg.mode.slice(1)).checked=true;$('autoAI').checked=cfg.auto;$('apiBase').value=cfg.base;$('apiKey').value=cfg.key;$('apiModel').value=cfg.model;$('testOut').textContent='';$('wipeOut').textContent='';}
-function saveCfg(){const m=document.querySelector('input[name=mode]:checked');cfg.mode=m?m.value:'builtin';cfg.auto=$('autoAI').checked;cfg.base=$('apiBase').value;cfg.key=$('apiKey').value;cfg.model=$('apiModel').value;store.set('cfg',cfg);}
+  const sel=$('provider');if(!sel.options.length)for(const [id,name] of PROVIDERS){const o=document.createElement('option');o.value=id;o.textContent=name;sel.appendChild(o);}
+  $('mode'+cfg.mode[0].toUpperCase()+cfg.mode.slice(1)).checked=true;$('autoAI').checked=cfg.auto;
+  sel.value=cfg.provider;$('apiBase').value=cfg.customBase||'';$('apiKey').value=cfg.key;$('apiModel').value=cfg.model;
+  MODELS=[];$('modelField').hidden=true;$('manualField').hidden=true;$('modelFilter').value='';
+  $('connOut').textContent='';$('testOut').textContent='';$('wipeOut').textContent='';showCur();syncCfgView();}
+function saveCfg(){const m=document.querySelector('input[name=mode]:checked');cfg.mode=m?m.value:'builtin';cfg.auto=$('autoAI').checked;
+  cfg.customBase=cleanBase($('apiBase').value);cfg.keys[cfg.provider]=$('apiKey').value.trim();
+  applyProvider();store.set('cfg',cfg);syncCfgView();}
 $('btnSet').addEventListener('click',()=>{loadCfg();openSheet('settings');});
+/* 换一家服务商：把那一家之前存的密钥和模型拿出来，清掉上一家的模型清单 */
+$('provider').addEventListener('change',e=>{e.stopPropagation();cfg.provider=$('provider').value;applyProvider();store.set('cfg',cfg);
+  $('apiKey').value=cfg.key;$('apiModel').value=cfg.model;MODELS=[];$('modelField').hidden=true;$('manualField').hidden=true;$('connOut').textContent='';showCur();syncCfgView();});
+$('modelFilter').addEventListener('input',e=>{e.stopPropagation();renderModels();});
+$('apiModel').addEventListener('input',e=>e.stopPropagation());
 $('settings').addEventListener('input',saveCfg);$('settings').addEventListener('change',saveCfg);
+async function tryModel(m){cfg.models[cfg.provider]=m;applyProvider();store.set('cfg',cfg);showCur();renderModels();
+  const o=$('connOut');o.textContent=`选好了 ${m}，正在用它试着问一句……`;
+  try{await callCustom('请只回复两个字：收到',undefined,true);if(cfg.model===m)o.textContent='这个模型能用，已经设好了。';}
+  catch(e){if(cfg.model===m)o.textContent='选是选上了，但试着问的时候出错了：'+((e&&e.message)||'没有回应')+' 可能它不是用来聊天的模型，换一个试试。';}}
+$('btnConn').addEventListener('click',async()=>{saveCfg();const o=$('connOut');o.textContent='正在连接，向服务商要模型清单……';
+  $('modelField').hidden=true;$('manualField').hidden=true;
+  try{MODELS=await listModels();$('modelFilter').value='';$('modelFilter').hidden=MODELS.length<=12;renderModels();$('modelField').hidden=false;
+    o.textContent=`连上了。这把密钥现在能用 ${MODELS.length} 个模型，点一个。`;}
+  catch(e){MODELS=[];o.textContent=(e&&e.message)||'没连上。';if(e&&e.nolist){$('manualField').hidden=false;o.textContent+=' 只能手动填模型名，名字去服务商的网站上查。';}}});
+$('modelList').addEventListener('click',e=>{const b=e.target.closest('.mdl');if(b)tryModel(b.dataset.m);});
+$('btnManual').addEventListener('click',()=>{const m=$('apiModel').value.trim();if(m)tryModel(m);else $('connOut').textContent='先把模型名填上。';});
 $('btnTest').addEventListener('click',async()=>{saveCfg();const o=$('testOut');o.textContent='正在试……';
-  try{if(cfg.mode==='off'){o.textContent='现在选的是不用模型。';return;}
-    const {note}=await ask('请只回复两个字：收到',()=>{},new AbortController().signal);o.textContent=note?note:'连上了，老师在。';}
+  try{const {note}=await ask('请只回复两个字：收到',()=>{},new AbortController().signal);o.textContent=note?note:'连上了，老师在。';}
   catch(e){o.textContent=e&&e.code==='not_granted'?'内置老师没有获得许可。':(e&&e.message)||'没连上。';}});
 let wipeArmed=false;
 $('btnWipe').addEventListener('click',()=>{if(!wipeArmed){wipeArmed=true;$('wipeOut').textContent='再点一次就真的清空，回到第一步。';return;}
