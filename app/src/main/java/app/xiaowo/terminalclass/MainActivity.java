@@ -22,7 +22,7 @@ import java.nio.charset.StandardCharsets;
 /** 一个只装着网页的外壳：页面放在安装包里，断网也能打开。 */
 public class MainActivity extends Activity {
     private static final String HOME = "file:///android_asset/index.html";
-    private static final int BG = 0xFF23242B;
+    private static final int BG = 0xFF0C0C0C;
     private WebView web;
 
     @Override

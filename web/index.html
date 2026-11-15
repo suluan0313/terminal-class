@@ -5,151 +5,150 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>终端小课</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=ZCOOL+XiaoWei&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root{
-  /* 布局：整页就是一个终端。讲解、纠错、通过提示都当作终端里的文字印出来，只用左边一条细色线区分是谁在说话；底下固定输入行和快捷键 */
-  color-scheme: dark;
-  --bg:#2b2c35;
-  --panel:#343641;
-  --term:#23242b;
-  --line:#474a59;
-  --ink:#e8e5f0;
-  --mute:#a09db2;
-  --accent:#f1b6c6;
-  --ok:#a9d9bb;
-  --warn:#f0cf9c;
-  --dir:#a3c8f2;
+  /* 布局：整页就是一个黑底终端，没有卡片、色块和圆角。讲解和纠错都是终端里的文字，以 # 开头，像脚本里的注释；
+     只用三种颜色表意：绿是提示符和“对了”，黄是报错的译文，蓝是目录。底下固定一排平铺的按键。 */
+  color-scheme:dark;
+  --bg:#0c0c0c;
+  --fg:#d0d0d0;
+  --tutor:#9c9c9c;
+  --dim:#6e6e6e;
+  --hi:#ffffff;
+  --ok:#87c38a;
+  --warn:#d9b872;
+  --dir:#6fa8dc;
+  --rule:#262626;
+  --key:#161616;
   /* 字号跟着屏幕宽度走：390 宽的手机上正好是 13.5px，小屏不低于 12px，大屏不超过 15px */
   --fs:clamp(12px,3.46vw,15px);
-  --display:"ZCOOL XiaoWei","Songti SC","Noto Serif SC",serif;
-  --body:-apple-system,"PingFang SC","HarmonyOS Sans SC","MiSans","Noto Sans SC","Microsoft YaHei",sans-serif;
-  --mono:"JetBrains Mono","Cascadia Mono","Menlo","Consolas","Noto Sans Mono CJK SC",monospace;
+  --pad:clamp(10px,4vw,16px);
+  --mono:"JetBrains Mono","Cascadia Mono","Menlo","Consolas","Noto Sans Mono CJK SC","PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei",monospace;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:var(--term);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.65;-webkit-text-size-adjust:100%}
-button,input{font:inherit;color:inherit}
-button{cursor:pointer;-webkit-tap-highlight-color:transparent}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-code{font-family:var(--mono);font-size:1em;color:var(--accent);background:rgba(241,182,198,.1);border-radius:4px;padding:0 4px;white-space:nowrap}
+body{background:var(--bg);color:var(--fg);font-family:var(--mono);font-size:var(--fs);line-height:1.6;-webkit-text-size-adjust:100%}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent;background:none;border:0;border-radius:0;padding:0}
+:focus-visible{outline:1px solid var(--fg);outline-offset:2px}
+code{font:inherit;color:var(--hi);white-space:nowrap}
 [hidden]{display:none!important}
+.pend{display:none!important}
 
 #app{height:var(--vh,100%);display:flex;flex-direction:column;max-width:760px;margin:0 auto;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 
-header{display:flex;align-items:center;gap:clamp(4px,2vw,8px);padding:6px clamp(10px,4vw,16px);background:var(--term);border-bottom:1px solid var(--line)}
-.brand{font-family:var(--display);font-size:20px;letter-spacing:.06em;white-space:nowrap}
-.prog{flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute)}
-#chap{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bar{flex:1;height:4px;border-radius:2px;background:var(--line);overflow:hidden;min-width:24px}
-.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
-#count{font-variant-numeric:tabular-nums;white-space:nowrap}
-.ghost{background:none;border:1px solid var(--line);border-radius:8px;padding:4px clamp(6px,2.4vw,10px);font-size:calc(var(--fs) - .5px);color:var(--mute);white-space:nowrap}
-.ghost:active{background:var(--panel)}
+header{display:flex;align-items:baseline;gap:1.4ch;padding:5px var(--pad) 4px;color:var(--dim)}
+#count{color:var(--fg);font-variant-numeric:tabular-nums;white-space:nowrap}
+#chap{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{color:var(--dim);padding:3px 0;white-space:nowrap}
+header button:active{color:var(--hi)}
+.bar{height:1px;background:var(--rule)}
+.bar i{display:block;height:100%;width:0;background:var(--dim);transition:width .3s}
 
-#askForm{display:flex;gap:8px}
-#askInput{flex:1;min-width:0;background:var(--term);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
-.acts{display:flex;flex-wrap:wrap;gap:8px}
-.acts .ghost{padding:8px 14px;color:var(--ink)}
-.primary{background:var(--accent);color:#3a2a31;border:0;border-radius:8px;padding:7px 18px;font-weight:600}
-.primary:active{filter:brightness(.92)}
-
-#term{flex:1 1 0;min-height:110px;background:var(--term);overflow-y:auto;position:relative;font-family:var(--mono);font-size:var(--fs);line-height:1.55}
-#out{padding:6px clamp(10px,4vw,16px) 0;white-space:pre-wrap;word-break:break-all}
-#out .card{white-space:normal;word-break:normal;border-left:2px solid var(--line);padding:1px 0 1px 10px;margin:8px 0;display:flex;flex-direction:column;gap:5px}
-.card.lesson{border-left-color:var(--accent)}
-.pend{display:none!important}
-#line.busy{opacity:0}
-.card.ok{border-left-color:var(--ok)}
-.card.warn{border-left-color:var(--warn)}
-.card .step{font-size:11.5px;color:var(--mute)}
-.card h2{margin:0;font:inherit;font-weight:600;color:var(--accent)}
-.card p{margin:0}
-.card .todo{color:var(--ink);font-weight:600}
-.card .todo::before{content:"→ ";color:var(--accent)}
-.card table{border-collapse:collapse;width:100%}
-.card td{padding:2px 8px 2px 0;vertical-align:top}
-.card td:first-child{white-space:nowrap}
-.card .lead{font-weight:600}
-.card.ok .lead{color:var(--ok)}
-.card.warn .lead{color:var(--warn)}
-.card .dim{color:var(--mute)}
-.card ul{list-style:none;margin:0;padding:0}
-.card li{color:var(--mute)}
-.card li::before{content:"○ "}
-.card li.done{color:var(--ok)}
-.card li.done::before{content:"● "}
-.hintline{color:var(--ink)}
-.ai .who{color:var(--accent)}
-.ai.wait .aitext{color:var(--mute)}
+#term{flex:1 1 0;min-height:110px;overflow-y:auto;position:relative}
+#out{padding:6px var(--pad) 0;white-space:pre-wrap;word-break:break-all}
 #out .ps{color:var(--ok)}
-#out .err{color:var(--ink)}
-.card .zh{color:var(--warn)}
-#out .d{color:var(--dir);font-weight:600}
-#out .sys{color:var(--mute)}
-#line{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px;padding:0 clamp(10px,4vw,16px) 40px}
+#out .err{color:var(--fg)}
+#out .d{color:var(--dir)}
+#out .sys{color:var(--dim)}
+#out .card{white-space:normal;word-break:normal;margin:1.1em 0 .9em;display:flex;flex-direction:column;gap:.3em;color:var(--tutor)}
+.card>p,.card>div,.card>h2,.card>.step{display:block;margin:0;padding-left:2ch;text-indent:-2ch}
+.card>p::before,.card>div::before,.card>h2::before,.card>.step::before{content:"# ";color:var(--dim)}
+.card>.step{color:var(--dim)}
+.card>h2{font:inherit;font-weight:600;color:var(--hi)}
+.card b{color:var(--fg);font-weight:600}
+.card>.todo{color:var(--fg)}
+.card>.todo::before{content:"\2192  ";color:var(--ok)}
+.card table{border-collapse:collapse;margin-left:2ch}
+.card td{padding:1px 2ch 1px 0;vertical-align:top}
+.card td:first-child{white-space:nowrap}
+.card .lead{color:var(--ok)}
+.card.warn .lead{color:var(--warn)}
+.card>.zh{color:var(--warn)}
+.card .dim{color:var(--dim)}
+.card>.hintline{color:var(--fg)}
+.card ul{list-style:none;margin:0;padding:0 0 0 2ch}
+.card li{color:var(--dim)}
+.card li::before{content:"[ ] "}
+.card li.done{color:var(--ok)}
+.card li.done::before{content:"[x] "}
+.ai .who{color:var(--fg)}
+.ai.wait .aitext{color:var(--dim)}
+
+#line{display:flex;flex-wrap:wrap;align-items:center;column-gap:1ch;padding:0 var(--pad) 40px}
+#line.busy{opacity:0}
 #ps1{color:var(--ok);white-space:nowrap}
-#cmd{flex:1;min-width:120px;background:none;border:0;outline:0;font-family:var(--mono);font-size:var(--fs);line-height:1.55;padding:0;caret-color:var(--accent)}
+#cmd{flex:1;min-width:120px;background:none;border:0;border-radius:0;outline:0;padding:0;line-height:1.6;caret-color:var(--fg)}
 
-#keys{display:grid;grid-template-columns:repeat(5,1fr) 1.25fr;gap:3px;padding:3px clamp(8px,3vw,12px) 4px;background:var(--term);border-top:1px solid var(--line)}
-#keys button{height:calc(var(--fs)*1.75);min-width:0;border:1px solid var(--line);border-radius:6px;background:none;color:var(--mute);font-family:var(--mono);font-size:calc(var(--fs) - 1px);padding:0}
-#keys button:active{background:var(--line);color:var(--ink)}
-#keys .run{grid-column:6;grid-row:1/3;height:auto;font-family:var(--body);color:var(--accent);border-color:rgba(241,182,198,.45);background:rgba(241,182,198,.08)}
+#keys{display:grid;grid-template-columns:repeat(5,1fr) 1.25fr;gap:1px;background:var(--rule);border-top:1px solid var(--rule)}
+#keys button{height:calc(var(--fs)*2);min-width:0;background:var(--key);color:#a6a6a6;font-size:calc(var(--fs) - 1px)}
+#keys button:active{background:#2c2c2c;color:var(--hi)}
+#keys .run{grid-column:6;grid-row:1/3;height:auto;color:var(--fg)}
 
-/* 很窄的屏幕：顶栏只留进度条和数字 */
-@media (max-width:345px){#chap{display:none}}
+/* 很窄的屏幕：顶栏不显示章节名 */
+@media (max-width:345px){#chap{visibility:hidden}}
 /* 横屏或平板：按键排成一行，少占高度 */
 @media (min-width:600px){#keys{grid-template-columns:repeat(10,1fr) 1.4fr}#keys .run{order:1;grid-column:auto;grid-row:auto}}
-/* 屏幕很矮（横屏手机）：顶栏和留白再收一点 */
-@media (max-height:420px){header{padding-top:3px;padding-bottom:3px}#line{padding-bottom:16px}}
+/* 屏幕很矮（横屏手机）：留白再收一点 */
+@media (max-height:420px){header{padding-top:2px;padding-bottom:2px}#line{padding-bottom:16px}}
 
-#editor{position:fixed;top:0;left:0;right:0;height:var(--vh,100%);z-index:20;background:var(--term);display:flex;flex-direction:column;font-family:var(--mono);font-size:var(--fs);
+#editor{position:fixed;top:0;left:0;right:0;height:var(--vh,100%);z-index:20;background:var(--bg);display:flex;flex-direction:column;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-.ed-top{display:flex;justify-content:space-between;gap:12px;padding:3px clamp(10px,4vw,16px);background:var(--ink);color:var(--term)}
-#edText{flex:1;min-height:0;resize:none;border:0;outline:0;background:none;color:var(--ink);font:inherit;line-height:1.55;padding:8px clamp(10px,4vw,16px);caret-color:var(--accent)}
-.ed-msg{min-height:1.6em;padding:2px clamp(10px,4vw,16px);color:var(--warn);text-align:center}
-.ed-bar{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px clamp(8px,3vw,12px) 6px;border-top:1px solid var(--line)}
-.ed-bar button{height:calc(var(--fs)*2.2);border:1px solid var(--line);border-radius:6px;background:none;color:var(--ink);font:inherit}
-.ed-bar button:active{background:var(--line)}
+.ed-top{display:flex;justify-content:space-between;gap:12px;padding:2px var(--pad);background:var(--fg);color:var(--bg)}
+#edText{flex:1;min-height:0;resize:none;border:0;border-radius:0;outline:0;background:none;color:var(--fg);line-height:1.6;padding:8px var(--pad);caret-color:var(--fg)}
+.ed-msg{min-height:1.7em;padding:2px var(--pad);color:var(--warn);text-align:center}
+.ed-bar{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--rule);border-top:1px solid var(--rule)}
+.ed-bar button{height:calc(var(--fs)*2.6);background:var(--key);color:var(--fg)}
+.ed-bar button:active{background:#2c2c2c}
 
-.sheet{position:fixed;inset:0;background:rgba(20,20,26,.6);display:flex;justify-content:center;align-items:flex-end;z-index:10}
-.sheet .box{background:var(--bg);border:1px solid var(--line);border-bottom:0;border-radius:16px 16px 0 0;width:100%;max-width:760px;max-height:86%;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px}
-.sheet h3{margin:0;font-family:var(--display);font-weight:400;font-size:20px;display:flex;justify-content:space-between;align-items:center}
-#toc{display:flex;flex-direction:column;gap:6px}
-.chap{border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.chap summary{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.62);display:flex;justify-content:center;align-items:flex-end;z-index:10}
+.sheet .box{background:#121212;border-top:1px solid #3a3a3a;width:100%;max-width:760px;max-height:86%;overflow-y:auto;padding:10px var(--pad) 18px;display:flex;flex-direction:column;gap:12px}
+.sheet h3{margin:0;font:inherit;font-weight:600;color:var(--hi);display:flex;justify-content:space-between;align-items:baseline}
+.ghost{color:var(--fg);border:1px solid #3a3a3a;padding:5px 1.5ch}
+.ghost:active{background:#242424}
+.sheet h3 .ghost{border:0;color:var(--dim);padding:3px 0}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+#askForm{display:flex;gap:8px}
+#askInput{flex:1;min-width:0}
+#toc{display:flex;flex-direction:column}
+.chap{border-bottom:1px solid var(--rule)}
+.chap summary{display:flex;align-items:baseline;gap:1ch;padding:9px 0;cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}
 .chap summary::-webkit-details-marker{display:none}
-.chap summary::before{content:"+";font-family:var(--mono);color:var(--accent);width:1em;flex:none}
+.chap summary::before{content:"+";color:var(--dim);flex:none;width:1ch}
 .chap[open] summary::before{content:"-"}
-.chap .cn{flex:1}
-.chap .cc{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
-.chap .steps{padding:0 8px 8px}
-.steps{display:flex;flex-direction:column;gap:4px}
-.steps button{display:flex;gap:10px;text-align:left;background:var(--panel);border:1px solid transparent;border-radius:8px;padding:7px 12px}
-.steps button .n{color:var(--mute);font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:12px;padding-top:3px}
-.steps button.cur{border-color:var(--accent)}
-.steps button.done .n{color:var(--ok)}
+.chap .cn{flex:1;color:var(--fg)}
+.chap .cc{color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.steps{display:flex;flex-direction:column;padding:0 0 8px 2ch}
+.steps button{display:flex;gap:1ch;text-align:left;padding:5px 0;color:var(--tutor)}
+.steps button .n{color:var(--dim);font-variant-numeric:tabular-nums}
+.steps button.done{color:var(--dim)}
+.steps button.cur{color:var(--hi)}
+.steps button.cur .n{color:var(--ok)}
 .field{display:flex;flex-direction:column;gap:4px}
-.field label{font-size:13px;color:var(--mute)}
-.field input[type=text],.field input[type=password]{background:var(--term);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-family:var(--mono);font-size:13px;width:100%}
+.field label{color:var(--dim)}
+input[type=text],input[type=password]{background:var(--bg);border:1px solid #3a3a3a;border-radius:0;padding:7px 1ch;width:100%;outline:0}
+input[type=text]:focus,input[type=password]:focus{border-color:var(--fg)}
 .radio{display:flex;flex-direction:column;gap:6px}
-.radio label,.check{display:flex;gap:8px;align-items:flex-start;color:var(--ink);font-size:14px}
-.note{font-size:12.5px;color:var(--mute);margin:0}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-#testOut{font-size:13px;color:var(--mute)}
-.danger{color:var(--warn);border-color:rgba(240,207,156,.4)}
+.radio label,.check{display:flex;gap:1ch;align-items:flex-start;color:var(--fg)}
+input[type=radio],input[type=checkbox]{accent-color:#bdbdbd;margin:.35em 0 0}
+.note{color:var(--dim);margin:0}
+.row{display:flex;gap:1.5ch;flex-wrap:wrap;align-items:center}
+#testOut{color:var(--dim)}
+.danger{color:var(--warn);border-color:#5a4d2c}
 @media (prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
 </head>
 <body>
 <div id="app">
   <header>
-    <div class="prog"><span id="chap"></span><div class="bar"><i id="barfill"></i></div><span id="count"></span></div>
-    <button class="ghost" id="btnHelp" type="button">帮助</button>
-    <button class="ghost" id="btnList" type="button">目录</button>
-    <button class="ghost" id="btnSet" type="button">设置</button>
+    <span id="count"></span><span id="chap"></span>
+    <button id="btnHelp" type="button">帮助</button>
+    <button id="btnList" type="button">目录</button>
+    <button id="btnSet" type="button">设置</button>
   </header>
+  <div class="bar"><i id="barfill"></i></div>
 
   <section id="term" aria-label="终端">
     <div id="out"></div>
@@ -157,7 +156,7 @@ header{display:flex;align-items:center;gap:clamp(4px,2vw,8px);padding:6px clamp(
   </section>
 
   <div id="keys" aria-label="快捷键">
-    <button type="button" data-act="tab">Tab</button>
+    <button type="button" data-act="tab">TAB</button>
     <button type="button" data-act="up">↑</button>
     <button type="button" data-act="down">↓</button>
     <button type="button" data-ins="-">-</button>
@@ -224,6 +223,7 @@ function newFS(){
   const home=D({
     'hello.txt':F('你好呀，欢迎来到终端。\n这里没有图标，只有文字，但它什么都能做。\n'),
     '.secret':F('被你发现了。名字以点开头的文件，平时是藏起来的。\n'),
+    '.bashrc':F('# 这个文件里的命令，每次打开终端都会自动执行一遍\n'),
     documents:D({'shopping.txt':F('牛奶\n鸡蛋\n猫粮\n'),'diary.txt':F('今天开始学 Linux。\n')}),
     pictures:D({'cat.png':F('（这是一张图片，终端里直接看不了）\n')}),
     music:D({})
@@ -234,7 +234,8 @@ function newFS(){
       passwd:F('root:x:0:0:root:/root:/bin/bash\nyou:x:1000:1000::/home/you:/bin/bash\n'),
       shadow:F('root:$6$Xk1v9:19000:0:99999:7:::\nyou:$6$a9Qm2:19000:0:99999:7:::\n',0o640)}),
     tmp:D({},0o777),
-    var:D({log:D({syslog:F('Nov 15 16:00:01 xiaowo systemd: Started.\n')})}),
+    var:D({log:D({syslog:F('Nov 15 16:00:01 xiaowo systemd: Started.\n')}),spool:D({cron:D({},0o777)})}),
+    dev:D({null:F('',0o666)}),
     bin:D({}),usr:D({bin:D({})}),root:D({},0o700)
   });
   chownR(root,'root');chownR(home,'you');return root;
@@ -272,7 +273,9 @@ function tokenize(line,sh){const toks=[];let cur='',q=null,has=false,glob=false,
     if(ch===' '||ch==='\t'){push();continue;}
     if(ch==='#'&&!cur&&!has)break;
     if(ch==='|'){push();if(line[i+1]==='|'){toks.push({op:'||'});i++;}else toks.push({op:'|'});continue;}
-    if(ch==='&'){push();if(line[i+1]==='&'){toks.push({op:'&&'});i++;}else toks.push({op:'&'});continue;}
+    if(ch==='&'){push();if(line[i+1]==='&'){toks.push({op:'&&'});i++;}else if(line[i+1]==='>'){toks.push({op:'&>'});i++;}else toks.push({op:'&'});continue;}
+    if(ch==='2'&&!cur&&!has&&line[i+1]==='>'){
+      if(line.slice(i,i+4)==='2>&1'){toks.push({op:'2>&1'});i+=3;}else if(line[i+2]==='>'){toks.push({op:'2>>'});i+=2;}else{toks.push({op:'2>'});i+=1;}continue;}
     if(ch===';'){push();toks.push({op:';'});continue;}
     if(ch==='>'){push();if(line[i+1]==='>'){toks.push({op:'>>'});i++;}else toks.push({op:'>'});continue;}
     if(ch==='*'||ch==='?')glob=true;
@@ -314,7 +317,10 @@ const MAN={pwd:'显示当前所在的目录',ls:'列出目录里的东西。-l �
   du:'看文件或目录占了多少空间，常用 du -sh',free:'看内存用了多少，-h 用人看得懂的单位',uname:'看系统信息，-a 全部',uptime:'看开机多久了、负载多少',
   apt:'装软件、卸软件、更新软件清单（Termux 里对应的是 pkg）',nano:'一个简单的文本编辑器',ping:'测试能不能连到一台机器',curl:'抓取一个网址的内容，-I 只看响应头',
   ip:'看网络配置，ip a 看地址',history:'列出敲过的命令',clear:'清屏',whoami:'显示当前用户名',hostname:'显示机器名',date:'显示日期时间',man:'看一条命令的说明',
-  tree:'用树状图显示目录结构（要先安装）',less:'一页页地看长文件'};
+  tree:'用树状图显示目录结构（要先安装）',cut:'按分隔符把每行切开，只取其中几段。-d 指定分隔符，-f 指定第几段',
+  alias:'给一长串命令起个短名字',unalias:'删掉一个别名',source:'在当前终端里执行一个文件里的命令，常用来让配置立刻生效',id:'显示你是谁、属于哪些组',
+  chown:'改文件的主人，要用 sudo',systemctl:'管理系统服务：status 看状态，start 启动，stop 停止，restart 重启，enable 开机自启',
+  journalctl:'看系统服务的日志，-u 指定服务',ss:'看这台机器开着哪些端口，常用 ss -tln',crontab:'管理定时任务：-l 查看，-e 编辑',less:'一页页地看长文件'};
 const PKG={tree:'2.1.0-1',htop:'3.2.2-2'};
 const HOSTS={'example.com':'93.184.216.34','localhost':'127.0.0.1','127.0.0.1':'127.0.0.1','8.8.8.8':'8.8.8.8','xiaowo':'127.0.1.1','baidu.com':'110.242.68.66','google.com':'142.250.72.14'};
 const CMDS={
@@ -324,7 +330,7 @@ const CMDS={
   date:()=>OK(new Date().toString()+'\n'),
   clear:()=>({out:'',err:'',code:0,clear:true}),
   history:(sh)=>OK(sh.hist.map((h,i)=>String(i+1).padStart(4)+'  '+h).join('\n')+(sh.hist.length?'\n':'')),
-  help:()=>OK('这里能用的命令（想知道某一条是干嘛的，敲 man 加命令名）：\n  看和走    pwd ls cd cat head tail less tree\n  改东西    mkdir touch echo cp mv rm rmdir nano\n  找东西    grep find wc sort uniq which\n  权限      chmod sudo\n  变量      env export unset\n  进程      ps top jobs kill sleep\n  打包      tar\n  系统      df du free uname uptime date whoami hostname\n  装软件    apt（Termux 里是 pkg）\n  网络      ping curl ip\n  其他      clear history man help\n忘了怎么用，敲 # 加你的问题就能问老师。\n'),
+  help:()=>OK('这里能用的命令（想知道某一条是干嘛的，敲 man 加命令名）：\n  看和走    pwd ls cd cat head tail less tree\n  改东西    mkdir touch echo cp mv rm rmdir nano\n  找东西    grep find wc sort uniq cut which\n  权限      chmod chown sudo id\n  变量      env export unset alias source\n  进程      ps top jobs kill sleep\n  服务      systemctl journalctl crontab\n  打包      tar\n  系统      df du free uname uptime date whoami hostname\n  装软件    apt（Termux 里是 pkg）\n  网络      ping curl ip ss\n  其他      clear history man help\n忘了怎么用，敲 # 加你的问题就能问老师。\n'),
   man:(sh,a)=>!a.length?E('What manual page do you want?'):own(MAN,a[0])?OK(`${a[0]} - ${MAN[a[0]]}\n`):E(`No manual entry for ${a[0]}`,16),
   exit:()=>E('这是练习终端，关不掉的。'),
   true:()=>OK(),false:()=>({out:'',err:'',code:1}),
@@ -429,12 +435,78 @@ const CMDS={
     return {out:'',err,code};},
   head(sh,args,stdin){return headTail(sh,'head',args,stdin);},
   tail(sh,args,stdin){return headTail(sh,'tail',args,stdin);},
-  grep(sh,args,stdin){const {o,rest}=opts(args,'invc');if(!rest.length)return E('Usage: grep [OPTION]... PATTERNS [FILE]...',2);
-    const pat=o.i?rest[0].toLowerCase():rest[0],r=readInputs(sh,'grep',rest.slice(1),stdin),multi=r.parts.length>1;let out='',cnt=0;
+  grep(sh,args,stdin){const {o,rest}=opts(args,'invcrR');if(!rest.length)return E('Usage: grep [OPTION]... PATTERNS [FILE]...',2);
+    const rec=o.r||o.R;let files=rest.slice(1);
+    if(rec){const acc=[];const walk=(abs,text)=>{const n=get(sh.fs,abs);if(n&&n.t==='d'){if(can(sh,n,4))for(const k of Object.keys(n.c).sort())walk(norm(abs,k),text==='.'?k:text+'/'+k);}else acc.push(text);};
+      for(const f of (files.length?files:['.']))walk(norm(sh.cwd,f),f.replace(/(.)\/+$/,'$1'));files=acc;if(!files.length)return {out:'',err:'',code:1};}
+    const pat=o.i?rest[0].toLowerCase():rest[0],r=readInputs(sh,'grep',files,stdin),multi=r.parts.length>1||rec;let out='',cnt=0;
     for(const p of r.parts)lines(p.s).forEach((l,i)=>{const hit=(o.i?l.toLowerCase():l).includes(pat);
       if(hit!==!!o.v){cnt++;out+=(multi?p.name+':':'')+(o.n?(i+1)+':':'')+l+'\n';}});
     if(o.c)out=cnt+'\n';
     return {out,err:r.err,code:r.err?2:(cnt?0:1)};},
+  cut(sh,args,stdin){let d='\t',f=null;const files=[];
+    for(let i=0;i<args.length;i++){const a=args[i];
+      if(a==='-d')d=args[++i]||'';else if(a.startsWith('-d'))d=a.slice(2);
+      else if(a==='-f')f=args[++i];else if(a.startsWith('-f'))f=a.slice(2);else files.push(a);}
+    if(!f)return E('cut: you must specify a list of bytes, characters, or fields');
+    const want=[];for(const part of f.split(',')){const m=part.match(/^(\d*)-(\d*)$/);
+      if(m&&(m[1]||m[2]))want.push([m[1]?+m[1]:1,m[2]?+m[2]:1e9]);else if(/^\d+$/.test(part))want.push([+part,+part]);else return E(`cut: invalid field value '${part}'`);}
+    const r=readInputs(sh,'cut',files,stdin);let out='';
+    for(const p of r.parts)for(const l of lines(p.s)){if(!d||!l.includes(d)){out+=l+'\n';continue;}
+      out+=l.split(d).filter((c,i)=>want.some(([a,b])=>i+1>=a&&i+1<=b)).join(d)+'\n';}
+    return {out,err:r.err,code:r.code};},
+  alias(sh,args){if(!args.length)return OK(Object.keys(sh.aliases).sort().map(k=>`alias ${k}='${sh.aliases[k]}'\n`).join(''));
+    let out='',err='',code=0;
+    for(const a of args){const i=a.indexOf('=');if(i>0)sh.aliases[a.slice(0,i)]=a.slice(i+1);
+      else if(own(sh.aliases,a))out+=`alias ${a}='${sh.aliases[a]}'\n`;else{err+=`bash: alias: ${a}: not found\n`;code=1;}}
+    return {out,err,code};},
+  unalias(sh,args){let err='',code=0;for(const a of args){if(own(sh.aliases,a))delete sh.aliases[a];else{err+=`bash: unalias: ${a}: not found\n`;code=1;}}return {out:'',err,code};},
+  source(sh,args){if(!args.length)return E('bash: source: filename argument required',2);const n=get(sh.fs,norm(sh.cwd,args[0]));
+    if(!n)return E(`bash: ${args[0]}: No such file or directory`);if(n.t==='d')return E(`bash: source: ${args[0]}: is a directory`);return sh.runLines(n.s);},
+  '.':(sh,a)=>CMDS.source(sh,a),
+  id:(sh)=>OK(sh.root?'uid=0(root) gid=0(root) groups=0(root)\n':'uid=1000(you) gid=1000(you) groups=1000(you),27(sudo)\n'),
+  chown(sh,args){const rec=args.some(a=>/^-[a-zA-Z]*R/.test(a)),rest=args.filter(a=>a[0]!=='-');
+    if(!rest.length)return E('chown: missing operand');if(rest.length<2)return E(`chown: missing operand after '${rest[0]}'`);
+    const u=rest[0].split(':')[0];if(u!=='you'&&u!=='root')return E(`chown: invalid user: '${rest[0]}'`);
+    let err='',code=0;
+    for(const t of rest.slice(1)){const n=get(sh.fs,norm(sh.cwd,t));
+      if(!n){err+=`chown: cannot access '${t}': No such file or directory\n`;code=1;continue;}
+      if(!sh.root){err+=`chown: changing ownership of '${t}': Operation not permitted\n`;code=1;continue;}
+      if(rec)chownR(n,u);else n.o=u;}
+    return {out:'',err,code};},
+  systemctl(sh,args){const a=args.filter(x=>x[0]!=='-'),act=a[0],nm=(a[1]||'').replace(/\.service$/,''),S=sh.services;
+    const listing=()=>OK('  UNIT            LOAD   ACTIVE   SUB     DESCRIPTION\n'+Object.keys(S).map(k=>`  ${(k+'.service').padEnd(15)} loaded ${S[k].active?'active   running':'inactive dead   '} ${S[k].desc}\n`).join(''));
+    if(!act||act==='list-units'||(act==='status'&&!nm))return listing();
+    if(!['status','start','stop','restart','reload','enable','disable','is-active','is-enabled'].includes(act))return E(`Unknown command verb ${act}.`);
+    if(!nm)return E('Too few arguments.');
+    const s=own(S,nm)?S[nm]:null;
+    if(!s)return act==='status'?E(`Unit ${nm}.service could not be found.`,4):E(`Failed to ${act} ${nm}.service: Unit ${nm}.service not found.`,5);
+    if(act==='is-active')return {out:(s.active?'active':'inactive')+'\n',err:'',code:s.active?0:3};
+    if(act==='is-enabled')return {out:(s.enabled?'enabled':'disabled')+'\n',err:'',code:s.enabled?0:1};
+    if(act==='status'){const p=sh.procs.find(x=>x.cmd===s.proc);
+      return {out:`${s.active?'●':'○'} ${nm}.service - ${s.desc}\n     Loaded: loaded (/lib/systemd/system/${nm}.service; ${s.enabled?'enabled':'disabled'}; preset: enabled)\n     Active: ${s.active?'active (running) since Sun 2026-11-15 04:23:10 UTC; 11h ago':'inactive (dead)'}\n`+(s.active&&p?`   Main PID: ${p.pid} (${s.proc})\n`:''),err:'',code:s.active?0:3};}
+    if(!sh.root)return E(/able$/.test(act)?`Failed to ${act} unit: Interactive authentication required.`:`Failed to ${act} ${nm}.service: Interactive authentication required.\nSee system logs and 'systemctl status ${nm}.service' for details.`);
+    if(act==='enable'){const was=s.enabled;s.enabled=true;return OK(was?'':`Created symlink /etc/systemd/system/multi-user.target.wants/${nm}.service → /lib/systemd/system/${nm}.service.\n`);}
+    if(act==='disable'){const was=s.enabled;s.enabled=false;return OK(was?`Removed "/etc/systemd/system/multi-user.target.wants/${nm}.service".\n`:'');}
+    if(act==='stop'||act==='restart')sh.procs=sh.procs.filter(x=>x.cmd!==s.proc);
+    if(act==='stop'){s.active=false;return OK();}
+    if(act==='reload'&&!s.active)return E(`${nm}.service is not active, cannot reload.`);
+    s.active=true;if(!sh.procs.some(x=>x.cmd===s.proc))sh.procs.push({pid:sh.nextPid++,user:'root',cpu:0,mem:1.1,cmd:s.proc});
+    return OK();},
+  journalctl(sh,args){const i=args.indexOf('-u'),nm=i>=0?(args[i+1]||'').replace(/\.service$/,''):'';
+    if(nm&&!own(sh.services,nm))return OK('-- No entries --\n');const u=nm||'systemd';
+    return OK(`Nov 15 04:23:09 xiaowo systemd[1]: Starting ${u}.service...\nNov 15 04:23:10 xiaowo systemd[1]: Started ${u}.service.\nNov 15 09:12:44 xiaowo ${u}[590]: reloading configuration\nNov 15 13:05:31 xiaowo ${u}[590]: worker process started\nNov 15 15:58:02 xiaowo ${u}[590]: running normally\n`);},
+  ss(sh,args){const showP=args.some(a=>/^-[a-zA-Z]*p/.test(a))&&sh.root;
+    let out='Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:Port'+(showP?' Process':'')+'\n';
+    for(const k of Object.keys(sh.services)){const s=sh.services[k];if(!s.active||!s.port)continue;const p=sh.procs.find(x=>x.cmd===s.proc);
+      out+=`tcp   LISTEN 0      128    ${(s.addr+':'+s.port).padStart(17)}       0.0.0.0:*    `+(showP&&p?` users:(("${s.proc}",pid=${p.pid},fd=6))`:'')+'\n';}
+    return OK(out);},
+  netstat:(sh,a)=>CMDS.ss(sh,a),
+  crontab(sh,args){const f='/var/spool/cron/you',n=get(sh.fs,f);
+    if(args.includes('-l'))return n?OK(n.s):E('no crontab for you');
+    if(args.includes('-r')){if(!n)return E('no crontab for you');del(sh,f);return OK();}
+    if(args.includes('-e')){if(!isD(sh,'/var/spool/cron'))put(sh,'/var/spool/cron',D({},0o777,'root'));return {out:'',err:'',code:0,edit:f};}
+    return E('usage: crontab [-l | -e | -r]');},
   wc(sh,args,stdin){const {o,rest}=opts(args,'lwc');const r=readInputs(sh,'wc',rest,stdin);let out='';
     for(const p of r.parts){const l=lines(p.s).length,w=p.s.split(/\s+/).filter(Boolean).length,c=size(p.s);
       const nums=(o.l||o.w||o.c)?[o.l?l:null,o.w?w:null,o.c?c:null].filter(x=>x!==null):[l,w,c];
@@ -615,12 +687,18 @@ function headTail(sh,name,args,stdin){let n=10;const files=[];
 function Shell(){this.fs=newFS();this.cwd=HOME;this.prev=HOME;this.hist=[];this.root=false;this.last=0;this.depth=0;
   this.env={HOME,USER:'you',SHELL:'/bin/bash',PATH:'/usr/local/bin:/usr/bin:/bin',LANG:'en_US.UTF-8'};
   this.procs=[{pid:1,user:'root',cpu:0,mem:0.4,cmd:'/sbin/init'},{pid:412,user:'root',cpu:0,mem:0.6,cmd:'sshd'},{pid:590,user:'root',cpu:0.1,mem:1.2,cmd:'nginx'},{pid:733,user:'you',cpu:0,mem:0.5,cmd:'bash'}];
-  this.nextPid=1201;this.jobSeq=1;this.pkgs=new Set();this.aptUpdated=false;}
+  this.procs.splice(1,0,{pid:380,user:'root',cpu:0,mem:0.2,cmd:'cron'});
+  this.nextPid=1201;this.jobSeq=1;this.pkgs=new Set();this.aptUpdated=false;this.aliases={};
+  this.services={nginx:{desc:'A high performance web server and a reverse proxy server',proc:'nginx',port:80,addr:'0.0.0.0',active:true,enabled:true},
+    ssh:{desc:'OpenBSD Secure Shell server',proc:'sshd',port:22,addr:'0.0.0.0',active:true,enabled:true},
+    mysql:{desc:'MySQL Community Server',proc:'mysqld',port:3306,addr:'127.0.0.1',active:false,enabled:false},
+    cron:{desc:'Regular background program processing daemon',proc:'cron',active:true,enabled:true}};}
 Shell.prototype.getVar=function(k){return k==='PWD'?this.cwd:k==='USER'&&this.root?'root':own(this.env,k)?this.env[k]:'';};
 Shell.prototype.mkF=function(s){return F(s,0o644,this.root?'root':'you');};
 Shell.prototype.mkD=function(){return D({},0o755,this.root?'root':'you');};
 Shell.prototype.fix=function(){let c=this.cwd;while(c!=='/'&&!isD(this,c))c=dirname(c);this.cwd=c;};
 Shell.prototype.writeFile=function(abs,content,append){const p=get(this.fs,dirname(abs)),n=get(this.fs,abs);
+  if(abs==='/dev/null')return null;
   if(!p||p.t!=='d'||abs==='/')return 'No such file or directory';
   if(n&&n.t==='d')return 'Is a directory';
   if(n){if(!can(this,n,2))return 'Permission denied';n.s=append?n.s+content:content;delete n.tar;}
@@ -632,6 +710,8 @@ Shell.prototype.runLines=function(text){if(this.depth>4)return E('bash: 脚本�
 Shell.prototype.exec=function(seg,stdin,tty,r){
   let argv=[];for(const t of seg.words)argv.push(...(t.glob?expandGlob(this,t.v):[t.v]));
   seg.argv=argv;seg.sudo=argv[0]==='sudo';if(seg.sudo)argv=argv.slice(1);
+  if(argv.length&&own(this.aliases,argv[0])){seg.alias=argv[0];const tk=tokenize(this.aliases[argv[0]],this);
+    if(tk.toks)argv=[...tk.toks.filter(t=>!t.op).map(t=>t.v),...argv.slice(1)];}
   seg.cmd=argv[0]||'';seg.args=argv.slice(1);
   if(!argv.length)return E('usage: sudo command');
   if(argv.every(a=>/^[A-Za-z_]\w*=/.test(a))){for(const a of argv){const i=a.indexOf('=');this.env[a.slice(0,i)]=a.slice(i+1);}return OK();}
@@ -642,7 +722,9 @@ Shell.prototype.exec=function(seg,stdin,tty,r){
       if(n.t==='d')return E(`bash: ${name}: Is a directory`,126);
       if(!can(this,n,1))return E(`bash: ${name}: Permission denied`,126);
       return this.runLines(n.s);}
-    if(own(CMDS,name)&&(!own(PKG,name)||this.pkgs.has(name)))return CMDS[name](this,seg.args,stdin,tty);
+    if(own(CMDS,name)&&(!own(PKG,name)||this.pkgs.has(name))){
+      if(seg.args.includes('--help')&&own(MAN,name)&&name!=='echo')return OK(`用法：${name} [选项] [对象]\n${MAN[name]}\n（真机上 --help 给出的是英文的完整选项列表，这里只给要点。）\n`);
+      return CMDS[name](this,seg.args,stdin,tty);}
     r.notFound=r.notFound||name;return {out:'',err:`bash: ${name}: command not found\n`,code:127};
   }finally{this.root=false;}};
 Shell.prototype.run=function(line,inner){
@@ -656,7 +738,9 @@ Shell.prototype.run=function(line,inner){
   const endPipe=conn=>{pipes.push(cur);cur={segs:[{words:[],redir:null}],conn,bg:false};};
   for(let i=0;i<tk.toks.length;i++){const t=tk.toks[i],seg=cur.segs[cur.segs.length-1];
     if(t.op==='|')cur.segs.push({words:[],redir:null});
-    else if(t.op==='>'||t.op==='>>'){const nx=tk.toks[i+1];if(!nx||nx.op)return syn("syntax error near unexpected token `newline'");seg.redir={op:t.op,file:nx.v};i++;}
+    else if(t.op==='2>&1')seg.merge=true;
+    else if(['>','>>','2>','2>>','&>'].includes(t.op)){const nx=tk.toks[i+1];if(!nx||nx.op)return syn("syntax error near unexpected token `newline'");
+      if(t.op[0]==='2')seg.eredir={op:t.op.slice(1),file:nx.v};else{seg.redir={op:t.op==='&>'?'>':t.op,file:nx.v};if(t.op==='&>')seg.merge=true;}i++;}
     else if(t.op==='&'){cur.bg=true;endPipe(';');}
     else if(t.op)endPipe(t.op);
     else seg.words.push(t);}
@@ -667,7 +751,10 @@ Shell.prototype.run=function(line,inner){
     let stdin='',code=0;
     p.segs.forEach((s,i)=>{const res=this.exec(s,stdin,i===p.segs.length-1&&!s.redir,r);
       if(res.clear)r.clear=true;if(res.edit)r.edit=res.edit;
-      let out=res.out||'';code=res.code||0;r.err+=res.err||'';
+      let out=res.out||'',err=res.err||'';code=res.code||0;
+      if(s.merge){out+=err;err='';}
+      if(s.eredir){const e=this.writeFile(norm(this.cwd,s.eredir.file),err,s.eredir.op==='>>');err=e?`bash: ${s.eredir.file}: ${e}\n`:'';if(e)code=1;}
+      r.err+=err;
       if(s.redir){const e=this.writeFile(norm(this.cwd,s.redir.file),out,s.redir.op==='>>');if(e){r.err+=`bash: ${s.redir.file}: ${e}\n`;code=1;}out='';}
       s.code=code;stdin=out;r.segs.push(s);});
     if(p.bg){const s=p.segs[p.segs.length-1],id=this.jobSeq++,pid=this.nextPid++;
@@ -684,8 +771,8 @@ function put(sh,abs,node){let n=sh.fs;const parts=abs.slice(1).split('/');
   parts.slice(0,-1).forEach(s=>{if(!own(n.c,s)||n.c[s].t!=='d')n.c[s]=D({},0o755,n.o);n=n.c[s];});n.c[parts[parts.length-1]]=node;}
 function del(sh,abs){const p=get(sh.fs,dirname(abs));if(p&&p.t==='d')delete p.c[basename(abs)];}
 function base(sh,cwd){const fresh=newFS();
-  for(const p of ['/etc','/tmp','/var/log',HOME,HOME+'/documents',HOME+'/pictures'])if(!isD(sh,p))put(sh,p,clone(get(fresh,p)));
-  for(const p of [HOME+'/hello.txt',HOME+'/documents/shopping.txt','/etc/hostname','/etc/shadow'])if(!isF(sh,p))put(sh,p,clone(get(fresh,p)));
+  for(const p of ['/etc','/tmp','/dev','/var/log','/var/spool/cron',HOME,HOME+'/documents',HOME+'/pictures'])if(!isD(sh,p))put(sh,p,clone(get(fresh,p)));
+  for(const p of [HOME+'/hello.txt',HOME+'/.bashrc',HOME+'/documents/shopping.txt','/etc/hostname','/etc/shadow','/etc/passwd','/dev/null'])if(!isF(sh,p))put(sh,p,clone(get(fresh,p)));
   if(cwd){if(!isD(sh,cwd))put(sh,cwd,D());sh.cwd=cwd;}}
 const cmdOf=r=>r.segs[0]?r.segs[0].cmd:'';
 const argsOf=r=>r.segs[0]?r.segs[0].args:[];
@@ -733,7 +820,7 @@ const LESSONS=[
  hints:['跟上一步一样的写法，把字母换成 a。','<code>ls -a</code>'],
  pre:sh=>base(sh,HOME),check:r=>ran(r,'ls')&&flag(r,'a'),
  wrong:r=>cmdOf(r)==='ls'&&r.code===0?'这次没带 <code>-a</code>，隐藏文件还没露面。':null,
- pass:'多出来一个 <code>.secret</code>。另外 <code>.</code> 代表当前目录自己，<code>..</code> 代表上一层目录，这两个每个目录里都有，下一章就用得上。选项还能合起来写，比如 <code>ls -la</code>。'},
+ pass:'多出来 <code>.secret</code> 和 <code>.bashrc</code>（后面那个是终端的配置文件，以后会用到）。另外 <code>.</code> 代表当前目录自己，<code>..</code> 代表上一层目录，这两个每个目录里都有，下一章就用得上。选项还能合起来写，比如 <code>ls -la</code>。'},
 
 {ch:'在目录间走动',title:'走进一个文件夹',
  teach:'<p><code>cd</code> 是 change directory 的缩写：换个目录站。后面跟上你要去的地方。</p><p>小技巧：名字不用敲全。敲 <code>cd doc</code> 之后点一下底部的 <b>Tab</b>，终端会帮你补完。</p>',
@@ -1246,7 +1333,190 @@ LESSONS.push(
  pass:'四件事全做完了：查日志、杀进程、修权限、留备份。这就是一次真实的线上排查的样子。从一条命令都不认识走到这里，你已经能在一台真的 Linux 服务器上干活了。'}
 );
 
-const NEUTRAL=new Set(['ls','pwd','cat','clear','help','history','whoami','hostname','date','head','tail','grep','wc','echo','less','more','sort','uniq','find','which','man','env','ps','top','jobs','df','du','free','uname','uptime','tree','ping','curl','ip','ifconfig']);
+
+/* ---------- 补充课程：插进对应的章节里 ---------- */
+function addToChapter(ch,...ls){let i=LESSONS.length-1;while(i>=0&&LESSONS[i].ch!==ch)i--;LESSONS.splice(i+1,0,...ls);}
+function addBefore(ch,...ls){LESSONS.splice(LESSONS.findIndex(l=>l.ch===ch),0,...ls);}
+const CRON='/var/spool/cron/you',BRC=HOME+'/.bashrc';
+
+addBefore('看长文件、找内容',
+{ch:'自己查说明',title:'命令的说明书',
+ teach:'<p>命令那么多，选项更多，没人全背得下来。干这行的人也是边用边查。所以比背命令更要紧的，是知道<b>去哪查</b>。</p><p><code>man</code> 是 manual（手册）的缩写。<code>man 命令名</code> 就能看到那条命令的说明。</p>',
+ goal:'用 <code>man</code> 查一下 <code>ls</code> 是干什么的',sol:['man ls'],
+ hints:['man 后面跟你想查的命令名。','<code>man ls</code>'],
+ pre:sh=>base(sh,HOME),check:r=>ran(r,'man')&&argsOf(r)[0]==='ls',
+ wrong:r=>ran(r,'man')?'查到了，不过查的不是 <code>ls</code>。':cmdOf(r)==='man'&&!argsOf(r).length?'man 后面要写上你想查哪条命令。':null,
+ pass:'这里给的是一句话的要点。真机上的 man 是全屏的英文手册，很长，用上下键翻页，按 <code>q</code> 退出。看不懂英文也没关系，至少知道有这么个地方。'},
+{ch:'自己查说明',title:'更快的查法',
+ teach:'<p>man 太长，只想快速看一眼有哪些选项的时候，几乎每条命令都认一个通用的选项：<code>--help</code>。注意是<b>两个</b>减号。</p><p><code>命令名 --help</code></p>',
+ goal:'用 <code>--help</code> 看一下 <code>mkdir</code> 的说明',sol:['mkdir --help'],
+ hints:['命令名，空格，两个减号加 help。','<code>mkdir --help</code>'],
+ pre:sh=>base(sh,HOME),check:r=>r.code===0&&cmdOf(r)==='mkdir'&&argsOf(r).includes('--help'),
+ wrong:(r,sh)=>{if(cmdOf(r)==='mkdir'&&argsOf(r).includes('-help'))return '少了一个减号。单个减号后面跟的是单字母选项，完整单词的选项要用<b>两个</b>减号：<code>--help</code>。';
+   if(ran(r,'mkdir')&&isD(sh,HOME+'/help'))return '你建了一个名叫 help 的文件夹。要写成 <code>--help</code>，两个减号开头，终端才知道它是选项。';return null;},
+ pass:'以后遇到没见过的命令，先 <code>--help</code>，不够再 <code>man</code>。在这个 app 里还有第三条路：敲 <code>#</code> 加问题直接问。'},
+{ch:'自己查说明',title:'翻翻自己敲过什么',
+ teach:'<p>刚才那条很长的命令是怎么敲的来着？终端替你记着。<code>history</code> 会列出你敲过的所有命令，每条前面有编号。</p><p>更常用的是<b>上箭头</b>：按一下，上一条命令就回到输入行，再按就是更早的一条。底部按键里有。改两个字再回车，比重敲快得多。</p>',
+ goal:'用 <code>history</code> 看看敲过的命令',sol:['history'],
+ hints:['就是 history 这个单词。','<code>history</code>'],
+ pre:sh=>base(sh,HOME),check:r=>ran(r,'history'),
+ pass:'从第一条到刚才这条都在。记住两个省力的键：<b>上箭头</b>找回之前的命令，<b>Tab</b> 补全名字。熟练的人敲命令快，一大半靠的是这两个键。'}
+);
+
+addToChapter('看长文件、找内容',
+{ch:'看长文件、找内容',title:'在一堆文件里找',
+ teach:'<p>有时候不知道要找的字在哪个文件里，只知道大概在某个目录下。给 grep 加上 <code>-r</code>（recursive，递归），后面跟一个<b>目录</b>，它就会把里面所有文件、所有子目录翻一遍。</p><p><code>grep -r 要找的字 目录</code></p><p><code>logs</code> 里现在不止一份日志，还有一个 <code>old</code> 子目录。</p>',
+ goal:'在整个 <code>logs</code> 目录里找出所有带 <code>ERROR</code> 的行',sol:['grep -r ERROR logs'],
+ hints:['grep -r，要找的字，最后写目录名。','<code>grep -r ERROR logs</code>'],
+ pre:sh=>{base(sh,HOME);mkLogs(sh);put(sh,LOGS+'/old/app-old.log',F(logText(12,[5,11],'app')));},needs:[LOGS+'/old/app-old.log'],
+ check:r=>r.code===0&&cmdOf(r)==='grep'&&/app-old\.log/.test(r.out)&&/app\.log:/.test(r.out),
+ wrong:r=>cmdOf(r)==='grep'&&/Is a directory/.test(r.err)?'<code>Is a directory</code>：你给的是目录，grep 默认只认文件。加上 <code>-r</code> 让它钻进目录里去找。':null,
+ pass:'每一行最前面多了文件名，告诉你这行是在哪个文件里找到的。“这句报错到底是哪个文件打出来的”，查的时候就用它。'},
+{ch:'看长文件、找内容',title:'只取每行的一段',
+ teach:'<p>很多文件每行是用同一个符号隔开的几段。比如 <code>/etc/passwd</code> 记着系统里所有的用户，一行一个，各段之间用冒号隔开，第一段是用户名。</p><p><code>cut</code> 能把每行切开，只留你要的那几段：</p><p><code>cut -d: -f1 文件</code></p><p><code>-d</code> 后面是分隔符（delimiter），<code>-f</code> 后面是要第几段（field）。</p>',
+ goal:'只列出 <code>/etc/passwd</code> 里每行的用户名',sol:['cut -d: -f1 /etc/passwd'],
+ hints:['分隔符是冒号，要第 1 段。','<code>cut -d: -f1 /etc/passwd</code>'],
+ pre:sh=>base(sh,HOME),needs:['/etc/passwd'],
+ check:r=>r.code===0&&used(r,'cut')&&r.out.trim()==='root\nyou',
+ wrong:r=>{if(cmdOf(r)!=='cut')return null;if(/you must specify/.test(r.err))return 'cut 需要你用 <code>-f</code> 告诉它要第几段。';
+   if(r.code===0&&r.out.includes(':'))return '切出来的还带着冒号，说明分隔符或段号不对。分隔符用 <code>-d:</code>，第一段用 <code>-f1</code>。';
+   if(r.code===0)return '切出来的不是第一段。用户名在每行的最前面，是 <code>-f1</code>。';return null;},
+ pass:'这台机器上有两个用户：root 和你。可以先 <code>cat /etc/passwd</code> 看看原文，再对比切出来的结果。'}
+);
+
+addToChapter('一次对付一批',
+{ch:'一次对付一批',title:'把报错扔掉',
+ teach:'<p>从根目录开始找东西，会翻到一些不让你看的目录，于是屏幕上夹着一堆 <code>Permission denied</code>，真正的结果反而被淹没了。</p><p>其实命令往外输出的东西分<b>两路</b>：一路是正常结果，一路是报错。之前学的 <code>&gt;</code> 只改道正常结果。改道报错那一路，要写 <code>2&gt;</code>。</p><p><code>/dev/null</code> 是系统里的一个黑洞，写进去的东西直接消失。所以：</p><p><code>命令 2&gt;/dev/null</code></p><p>就是“报错我不看，扔掉”。</p>',
+ goal:'从根目录 <code>/</code> 找名叫 <code>hostname</code> 的文件，并且不显示报错',sol:['find / -name hostname 2>/dev/null'],
+ hints:['先写完整的 find，然后在最后加上 2&gt;/dev/null。','<code>find / -name hostname 2&gt;/dev/null</code>'],
+ pre:sh=>base(sh,HOME),needs:['/etc/hostname'],
+ check:r=>cmdOf(r)==='find'&&/\/etc\/hostname/.test(r.out)&&r.err===''&&r.line.includes('2>'),
+ wrong:r=>{if(cmdOf(r)!=='find')return null;
+   if(/Permission denied/.test(r.err)&&/hostname/.test(r.out))return '找到了，但结果里夹着 <code>Permission denied</code> 的报错。在命令最后加上 <code>2&gt;/dev/null</code> 把报错扔掉。';
+   if(r.line.includes('>')&&!r.line.includes('2>')&&r.out==='')return '你用的是普通的 <code>&gt;</code>，它把<b>正常结果</b>改道了，所以结果没了，报错还在。要改道的是报错那一路，写 <code>2&gt;</code>。';return null;},
+ pass:'干净了，只剩结果。<code>2&gt;/dev/null</code> 在各种教程里到处都是，以后见到就知道是在扔报错。数字 2 是报错这一路的编号，正常结果是 1，平时省略不写。'}
+);
+
+addToChapter('权限',
+{ch:'权限',title:'这个文件不是我的',
+ teach:'<p><code>ls -l</code> 里权限后面那一列是文件的<b>主人</b>。权限的第一组只对主人有效，所以文件是谁的很要紧。</p><p>主目录里有一份 <code>shared.txt</code>，主人是 root。它在你的地盘里，可你改不了它。用 sudo 建出来或复制出来的文件就会这样，这是很常见的坑。</p><p><code>chown</code> 是 change owner：换主人。换主人这件事本身只有 root 能做，所以要加 sudo。</p><p><code>sudo chown 新主人 文件</code></p>',
+ goal:'把 <code>shared.txt</code> 的主人改成你自己（用户名是 <code>you</code>）',sol:['sudo chown you shared.txt'],
+ hints:['sudo chown，新主人的名字，文件名。','<code>sudo chown you shared.txt</code>'],
+ pre:sh=>{base(sh,HOME);put(sh,HOME+'/shared.txt',F('上个月的账目\n',0o644,'root'));},needs:[HOME+'/shared.txt'],
+ check:(r,sh)=>{const n=get(sh.fs,HOME+'/shared.txt');return !!n&&n.o==='you';},
+ wrong:r=>{if(cmdOf(r)==='chown'&&/Operation not permitted/.test(r.err))return '<code>Operation not permitted</code>：不允许这样操作。换主人只有 root 能做，在前面加上 <code>sudo</code>。';
+   if(cmdOf(r)==='chown'&&/invalid user/.test(r.err))return '<code>invalid user</code>：系统里没有这个用户。你的用户名是 <code>you</code>。';
+   if(ran(r,'chmod'))return '<code>chmod</code> 改的是权限，这一步要改的是主人，用 <code>chown</code>。';return null;},
+ pass:'现在它是你的了，<code>ls -l shared.txt</code> 能看到主人那一列变成了 you。以后遇到“明明在我的目录里却改不了”，先 <code>ls -l</code> 看主人是谁。'}
+);
+
+addToChapter('变量',
+{ch:'变量',title:'给长命令起个短名',
+ teach:'<p>有些命令天天敲，又长。可以给它起个<b>别名</b>：</p><p><code>alias 短名=\'完整的命令\'</code></p><p>和定义变量一样，等号两边不能有空格。完整的命令里有空格，所以要用引号包起来。</p><p>最经典的一个：把 <code>ls -l</code> 起名叫 <code>ll</code>。</p>',
+ goal:'定义别名 <code>ll</code>，内容是 <code>ls -l</code>，然后用它一次',sol:["alias ll='ls -l'",'ll'],
+ hints:["alias，空格，ll 等号，然后用单引号包住 ls -l。","<code>alias ll='ls -l'</code>，然后敲 <code>ll</code>"],
+ pre:sh=>{base(sh,HOME);delete sh.aliases.ll;},
+ parts:sh=>[['别名 ll 的内容是 ls -l',sh.aliases.ll==='ls -l'],['敲 ll 用它一次',false]],
+ check:(r,sh)=>sh.aliases.ll==='ls -l'&&r.code===0&&r.segs.some(s=>s.alias==='ll'),
+ wrong:(r,sh)=>{if(own(sh.aliases,'ll')&&sh.aliases.ll!=='ls -l')return `别名 <code>ll</code> 现在的内容是“${sh.aliases.ll}”，不是 <code>ls -l</code>。多半是没加引号，空格后面的部分被丢掉了。用单引号把 <code>ls -l</code> 整个包起来，重新定义一次。`;
+   if(cmdOf(r)==='alias'&&r.code!==0)return '等号两边不能有空格，命令要用引号包起来。';
+   if(sh.aliases.ll==='ls -l'&&cmdOf(r)==='alias')return '+定义好了。现在直接敲 <code>ll</code> 试试。';return null;},
+ pass:'敲 <code>ll</code> 就等于敲了 <code>ls -l</code>。光敲 <code>alias</code> 能看到现在有哪些别名。'},
+{ch:'变量',title:'让设置一直有效',
+ teach:'<p>别名和变量有个问题：只在当前这个终端里有效，关掉再开就没了。</p><p>主目录里有个隐藏文件 <code>.bashrc</code>，<b>每次打开终端，里面的命令都会自动执行一遍</b>。把 alias 那一行写进去，它就永远有效了。</p><p>往文件末尾加一行，用 <code>echo</code> 配 <code>&gt;&gt;</code>。千万别用一个 <code>&gt;</code>，那会把整个配置文件盖掉。</p><p>写进去以后，当前这个终端还不知道。<code>source 文件</code> 的意思是“现在就把这个文件里的命令执行一遍”。</p>',
+ goal:'把别名 <code>la</code>（内容是 <code>ls -a</code>）写进 <code>~/.bashrc</code>，并让它立刻生效',sol:['echo "alias la=\'ls -a\'" >> ~/.bashrc','source ~/.bashrc'],
+ hints:['第一条：echo，用双引号包住整句 alias la=\'ls -a\'，然后 &gt;&gt; ~/.bashrc。第二条：source ~/.bashrc。','<code>echo "alias la=\'ls -a\'" &gt;&gt; ~/.bashrc</code>，然后 <code>source ~/.bashrc</code>'],
+ pre:sh=>{base(sh,HOME);put(sh,BRC,F('# 这个文件里的命令，每次打开终端都会自动执行一遍\n'));delete sh.aliases.la;},needs:[BRC],
+ parts:sh=>[['.bashrc 里有 alias la 那一行',/^\s*alias la=(['"])ls -a\1\s*$/m.test(rd(sh,BRC)||'')],['用 source 让它生效',sh.aliases.la==='ls -a']],
+ check:allParts,
+ wrong:(r,sh)=>{const s=rd(sh,BRC)||'';
+   if(r.segs.some(x=>x.redir&&x.redir.op==='>'&&norm(r.cwdBefore,x.redir.file)===BRC))return '你用的是一个 <code>&gt;</code>，<code>.bashrc</code> 原来的内容被盖掉了。在真机上这会把你所有的终端配置清空。点帮助里的“重来这一步”恢复，然后用 <code>&gt;&gt;</code>。';
+   if(/alias la=ls\s*$/m.test(s)||/alias la=ls -a\s*$/m.test(s))return '写进文件的那一行里，<code>ls -a</code> 外面的引号不见了。因为最外层你也用了单引号，两层打架了。最外面换成<b>双引号</b>，里面保留单引号。点帮助里的“重来这一步”再试。';
+   if(sh.aliases.la==='ls -a'&&!/alias la=/.test(s))return '别名是有了，但只在当前终端里，没写进 <code>.bashrc</code>，关掉就没了。';return null;},
+ pass:'以后每次打开终端，<code>la</code> 都在。变量也是一样的做法，往 <code>.bashrc</code> 里加一行 <code>export 名字=内容</code>。用 <code>cat ~/.bashrc</code> 可以看到你加的那一行。'}
+);
+
+addToChapter('编辑文件',
+{ch:'编辑文件',title:'写一个自己的脚本',
+ teach:'<p>之前运行过别人写好的脚本，现在自己写一个。脚本就是一个文本文件，里面一行一条命令。</p><p>第一行习惯写上 <code>#!/bin/bash</code>，告诉系统“这个文件用 bash 来执行”。后面想执行什么命令，就一行行写下去。</p><p>写完别忘了：新建的文件默认没有运行权限。</p>',
+ goal:'写一个脚本 <code>hi.sh</code>，让它运行时打出 <code>hello</code>，然后把它运行起来',
+ sol:['nano hi.sh',{write:[HOME+'/hi.sh','#!/bin/bash\necho hello\n']},'chmod +x hi.sh','./hi.sh'],
+ solText:'<code>nano hi.sh</code>，写两行：<code>#!/bin/bash</code> 和 <code>echo hello</code>，保存退出；然后 <code>chmod +x hi.sh</code>，再 <code>./hi.sh</code>',
+ hints:['三件事：用 nano 写文件，加运行权限，运行。文件里写一行 echo hello 就够了。','<code>nano hi.sh</code> 里写 <code>echo hello</code>，保存退出，<code>chmod +x hi.sh</code>，<code>./hi.sh</code>'],
+ pre:sh=>{base(sh,HOME);del(sh,HOME+'/hi.sh');},
+ parts:sh=>[['有 hi.sh，里面有一条能打出 hello 的命令',/^\s*echo\b.*hello/m.test(rd(sh,HOME+'/hi.sh')||'')],['它有运行权限',isF(sh,HOME+'/hi.sh')&&xbit(sh,HOME+'/hi.sh')],['把它运行起来',false]],
+ check:(r,sh)=>xbit(sh,HOME+'/hi.sh')&&r.code===0&&/hello/.test(r.out)&&r.segs.some(s=>s.cmd.includes('/')&&norm(r.cwdBefore,s.cmd)===HOME+'/hi.sh'),
+ wrong:(r,sh)=>{if(r.edited&&!isF(sh,HOME+'/hi.sh'))return '退出来了，但 <code>hi.sh</code> 没有保存。再进去一次，写完先点“^O 保存”。';
+   if(r.edited&&!/^\s*echo\b.*hello/m.test(rd(sh,HOME+'/hi.sh')||''))return '文件存好了，但里面没有能打出 hello 的命令。再打开它，加一行 <code>echo hello</code>。';
+   if(/Permission denied/.test(r.err)&&/hi\.sh/.test(r.line))return '<code>Permission denied</code>：新写的文件没有运行权限。先 <code>chmod +x hi.sh</code>。';return null;},
+ pass:'你写的第一个脚本跑起来了。把每天重复敲的几条命令写进一个脚本，以后一条命令就全做完，这就是自动化的起点。'}
+);
+
+addBefore('装软件',
+{ch:'服务',title:'服务是不是在跑',
+ teach:'<p>网站、数据库、远程登录这些，是一直在后台运行、随时等着干活的程序，叫<b>服务</b>。服务器存在的意义就是把它们跑稳。</p><p>管理服务的命令是 <code>systemctl</code>：</p><p><code>systemctl status 服务名</code></p><p>看一个服务现在的状态。这台机器上的网站服务叫 <code>nginx</code>。</p>',
+ goal:'看一下 <code>nginx</code> 服务的状态',sol:['systemctl status nginx'],
+ hints:['systemctl，status，服务名，三个词。','<code>systemctl status nginx</code>'],
+ pre:sh=>{base(sh,HOME);const s=sh.services.nginx;s.active=true;if(!sh.procs.some(p=>p.cmd==='nginx'))sh.procs.push({pid:590,user:'root',cpu:0.1,mem:1.2,cmd:'nginx'});},
+ check:r=>cmdOf(r)==='systemctl'&&argsOf(r)[0]==='status'&&/^nginx/.test(argsOf(r)[1]||'')&&r.code===0,
+ wrong:r=>cmdOf(r)==='systemctl'&&/could not be found/.test(r.err)?'<code>could not be found</code>：没有叫这个名字的服务，检查拼写。光敲 <code>systemctl</code> 能列出这台机器上有哪些服务。':null,
+ pass:'重点看 <code>Active</code> 那一行：<code>active (running)</code> 就是正在正常运行。<code>Loaded</code> 那行末尾的 <code>enabled</code> 表示它开机会自动启动。'},
+{ch:'服务',title:'把停着的服务启动起来',
+ teach:'<p>这台机器上还装了数据库 <code>mysql</code>，但它现在没在运行。可以先 <code>systemctl status mysql</code> 看一眼，会看到 <code>inactive (dead)</code>。</p><p><code>systemctl start 服务名</code> 启动，<code>stop</code> 停止，<code>restart</code> 重启。看状态谁都可以，但启动和停止是动系统，要 sudo。</p>',
+ goal:'把 <code>mysql</code> 服务启动起来',sol:['sudo systemctl start mysql'],
+ hints:['sudo systemctl start 后面跟服务名。','<code>sudo systemctl start mysql</code>'],
+ pre:sh=>{base(sh,HOME);sh.services.mysql.active=false;sh.procs=sh.procs.filter(p=>p.cmd!=='mysqld');},
+ check:(r,sh)=>sh.services.mysql.active,
+ wrong:r=>/Interactive authentication required/.test(r.err)?'<code>Interactive authentication required</code>：需要验证身份，也就是说这个操作普通用户不能做。在前面加 <code>sudo</code>。':null,
+ pass:'启动成功，照例一声不吭。再 <code>systemctl status mysql</code> 就能看到它变成 <code>active (running)</code> 了。改完配置文件之后，要 <code>restart</code> 对应的服务才会生效，这是最常用的一条。'},
+{ch:'服务',title:'让它开机自己启动',
+ teach:'<p><code>start</code> 只管这一次。机器重启之后，mysql 又会回到没运行的状态。</p><p><code>enable</code> 的意思是“以后每次开机都自动启动”。它和 start 是两回事：start 管现在，enable 管以后。新装的服务通常两条都要敲。</p>',
+ goal:'让 <code>mysql</code> 开机自动启动',sol:['sudo systemctl enable mysql'],
+ hints:['把上一步的 start 换成 enable。','<code>sudo systemctl enable mysql</code>'],
+ pre:sh=>{base(sh,HOME);sh.services.mysql.enabled=false;},
+ check:(r,sh)=>sh.services.mysql.enabled,
+ wrong:r=>/Interactive authentication required/.test(r.err)?'这也是动系统的操作，要加 <code>sudo</code>。':null,
+ pass:'那句 <code>Created symlink</code> 是它在系统的开机清单里登记了一下。反过来取消自启是 <code>disable</code>。'}
+);
+
+addToChapter('网络',
+{ch:'网络',title:'开着哪些端口',
+ teach:'<p>一台机器上可以同时跑很多服务，它们靠<b>端口</b>来区分，端口就是一个编号。比如网站默认用 80，远程登录 ssh 用 22，mysql 用 3306。</p><p>“网站打不开”的时候，要查的一件事就是：那个端口到底有没有程序在守着。</p><p><code>ss -tln</code> 列出这台机器上所有正在等人来连的端口。三个字母是：<code>t</code> 只看 TCP，<code>l</code> 只看在监听的，<code>n</code> 端口显示成数字。</p>',
+ goal:'用 <code>ss -tln</code> 看这台机器开着哪些端口',sol:['ss -tln'],
+ hints:['ss 后面跟 -tln。','<code>ss -tln</code>'],
+ pre:sh=>base(sh,HOME),check:r=>(ran(r,'ss')||ran(r,'netstat'))&&flag(r,'l'),
+ wrong:r=>ran(r,'ss')?'加上 <code>-tln</code> 这三个选项。':null,
+ pass:'看 <code>Local Address:Port</code> 那一列，冒号后面是端口号。前面是 <code>0.0.0.0</code> 的，表示任何人都能从外面连进来；是 <code>127.0.0.1</code> 的，只有这台机器自己能连。数据库一般就该是后一种。'}
+);
+
+addBefore('毕业大考',
+{ch:'定时任务',title:'看看有哪些定时任务',
+ teach:'<p>备份、清理日志这类事，适合让机器每天半夜自己做。Linux 里管这个的叫 <b>cron</b>，每个用户有一张自己的定时任务表。</p><p><code>crontab -l</code>（list）查看你的任务表。</p><p>表里每一行是一个任务，前面五段是时间，后面是要执行的命令。五段依次是：<b>分 时 日 月 星期</b>，星号表示“每一个”。</p><p>比如 <code>0 4 * * *</code> 就是：每月每天的 4 点 0 分。</p>',
+ goal:'看一下你现在的定时任务',sol:['crontab -l'],
+ hints:['crontab 加上 -l。','<code>crontab -l</code>'],
+ pre:sh=>{base(sh,HOME);put(sh,CRON,F('0 4 * * * /home/you/scripts/cleanup.sh\n'));},
+ check:r=>ran(r,'crontab')&&argsOf(r).includes('-l'),
+ wrong:r=>cmdOf(r)==='crontab'&&!argsOf(r).length?'crontab 后面要带选项：看任务表是 <code>-l</code>。':null,
+ pass:'现在有一个任务：每天凌晨 4 点整，运行 <code>cleanup.sh</code>。'},
+{ch:'定时任务',title:'加一个定时任务',
+ teach:'<p><code>crontab -e</code>（edit）会用编辑器打开你的任务表，改完保存退出就生效了。</p><p>再对一遍五段时间：<b>分 时 日 月 星期</b>。要“每天凌晨 3 点整”，就是分钟写 0，小时写 3，后面三段都是星号。</p><p>命令那一段要写<b>完整的绝对路径</b>，因为 cron 运行时并不在你的主目录里。</p>',
+ goal:'加一条任务：每天凌晨 3 点整，运行 <code>/home/you/scripts/backup.sh</code>',
+ sol:['crontab -e',{write:[CRON,'0 4 * * * /home/you/scripts/cleanup.sh\n0 3 * * * /home/you/scripts/backup.sh\n']}],
+ solText:'<code>crontab -e</code>，在新的一行写 <code>0 3 * * * /home/you/scripts/backup.sh</code>，保存后退出',
+ hints:['<code>crontab -e</code> 打开，另起一行。时间那五段是：0 3 * * *','新的一行写：<code>0 3 * * * /home/you/scripts/backup.sh</code>，各段之间用空格隔开，然后保存、退出。'],
+ pre:sh=>{base(sh,HOME);put(sh,CRON,F('0 4 * * * /home/you/scripts/cleanup.sh\n'));},
+ check:(r,sh)=>/^0\s+3\s+\*\s+\*\s+\*\s+\/home\/you\/scripts\/backup\.sh\s*$/m.test(rd(sh,CRON)||''),
+ wrong:(r,sh)=>{if(!r.edited)return null;const s=rd(sh,CRON)||'',l=lines(s).find(x=>/backup\.sh/.test(x));
+   if(!l)return '任务表里还没有 <code>backup.sh</code> 那一行。是不是没保存就退出了？';
+   if(!/\/home\/you\/scripts\/backup\.sh/.test(l))return '命令要写完整的绝对路径：<code>/home/you/scripts/backup.sh</code>。';
+   const f=l.trim().split(/\s+/);
+   if(f.length<6)return `时间要写满五段：分 时 日 月 星期。你现在只写了 ${f.length-1} 段。`;
+   if(f[0]==='3'&&f[1]==='0')return '前两段写反了。第一段是<b>分钟</b>，第二段才是<b>小时</b>。凌晨 3 点整是 <code>0 3</code>。';
+   return '时间那五段不对。每天凌晨 3 点整是 <code>0 3 * * *</code>：0 分，3 点，后面三个星号。';},
+ pass:'保存的那一刻就生效了，不用重启什么。写 cron 最容易犯的错就是把分和时写反，记住顺序是从小到大：分、时、日、月。'}
+);
+
+const NEUTRAL=new Set(['ls','pwd','cat','clear','help','history','whoami','hostname','date','head','tail','grep','wc','echo','less','more','sort','uniq','find','which','man','env','ps','top','jobs','df','du','free','uname','uptime','tree','ping','curl','ip','ifconfig','id','ss','netstat','journalctl','crontab','cut','alias']);
 const KNOWN=Object.keys(CMDS);
 function lev(a,b){const m=[];for(let i=0;i<=a.length;i++){m[i]=[i];}for(let j=1;j<=b.length;j++)m[0][j]=j;
   for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
@@ -1276,6 +1546,9 @@ function diagnose(r,L,sh){
     if(/No such file or directory/.test(e))return {msg:`<code>No such file or directory</code> 的意思是“没有这个文件或目录”。终端是按你给的名字，从你站的地方去找的。你现在在 ${here}，${listing}。检查一下名字有没有拼错，或者东西是不是在别的目录里。`,simple:false,count:true};
     if(/are you root|lock file/.test(e))return {msg:'装软件、更新软件要改动系统，普通用户没这个权限。在命令最前面加上 <code>sudo</code>。',simple:false,count:true};
     if(/Permission denied|Operation not permitted/.test(e))return {msg:'<code>Permission denied</code> 是“权限不够”。东西是在的，但你现在的身份不被允许这么做。用 <code>ls -l</code> 可以看它的权限和主人；如果确实是要动系统的东西，在命令前面加 <code>sudo</code>。',simple:false,count:true};
+    if(/Interactive authentication required/.test(e))return {msg:'<code>Interactive authentication required</code>：需要验证身份。启动、停止服务是动系统的操作，在前面加 <code>sudo</code>。',simple:false,count:true};
+    if(/could not be found|service not found/.test(e))return {msg:'没有叫这个名字的服务，检查拼写。光敲 <code>systemctl</code> 能列出有哪些服务。',simple:false,count:true};
+    if(/no crontab for/.test(e))return {msg:'你现在还没有任何定时任务。用 <code>crontab -e</code> 可以新建。',simple:false,count:true};
     if(/No such process/.test(e))return {msg:'没有这个编号的进程。用 <code>ps aux</code> 或 <code>top</code> 再确认一下 PID。',simple:false,count:true};
     if(/Unable to locate package/.test(e))return {msg:'仓库里没有叫这个名字的软件，检查拼写。',simple:false,count:true};
     if(/Name or service not known|Could not resolve host/.test(e))return {msg:'这个地址查不到对应的机器，多半是拼错了。',simple:false,count:true};
@@ -1295,7 +1568,13 @@ function diagnose(r,L,sh){
 }
 /* 把 Linux 原本的英文报错逐行翻成中文 */
 const TR=[
-  [/command not found/,'找不到这条命令'],[/Permission denied/,'权限不够'],[/Operation not permitted/,'不允许这样操作'],
+  [/command not found/,'找不到这条命令'],
+  [/Failed to (\w+) (\S+): Interactive authentication required\./,'无法对 $2 执行 $1：需要验证身份'],[/Failed to (\w+) unit: Interactive authentication required\./,'无法执行 $1：需要验证身份'],
+  [/See system logs and '([^']*)' for details\./,'详情请看系统日志和 $1'],[/Unit (\S+) could not be found\./,'找不到 $1 这个服务'],[/Failed to (\w+) (\S+): Unit \S+ not found\./,'无法对 $2 执行 $1：没有这个服务'],
+  [/Unknown command verb (\S+)\./,'不认识的操作 $1'],[/Too few arguments\./,'参数太少'],[/(\S+) is not active, cannot reload\./,'$1 没在运行，没法重新加载'],
+  [/no crontab for (\S+)/,'$1 还没有定时任务表'],[/usage: crontab.*/,'用法：crontab -l 查看，-e 编辑，-r 删除'],[/changing ownership of ('[^']*')/,'修改 $1 的主人'],[/invalid user: ('[^']*')/,'没有这个用户 $1'],
+  [/you must specify a list of bytes, characters, or fields/,'必须指明要哪几段（用 -f）'],[/invalid field value ('[^']*')/,'无效的段号 $1'],[/alias: (\S+): not found/,'alias：没有 $1 这个别名'],
+  [/source: filename argument required/,'source：后面要跟文件名'],[/is a directory/,'是一个目录'],[/Permission denied/,'权限不够'],[/Operation not permitted/,'不允许这样操作'],
   [/cannot open directory ('[^']*')/,'打不开目录 $1'],[/cannot open ('[^']*') for reading/,'无法读取 $1'],[/changing permissions of ('[^']*')/,'修改 $1 的权限'],
   [/invalid mode: ('[^']*')/,'无效的权限写法 $1'],[/missing operand after ('[^']*')/,'在 $1 后面缺少操作对象'],
   [/\((\d+)\) - No such process/,'($1) 没有这个进程'],[/arguments must be process or job IDs/,'参数必须是进程号或任务号'],
@@ -1331,7 +1610,7 @@ const store={get(k,d){try{const v=localStorage.getItem('tc.'+k);return v===null?
 
 const calm=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 const sh=new Shell();
-const S={i:0,max:0,fails:0,pdone:0,told:false,hold:false,anchor:null,live:false,snap:null,snapCwd:HOME,hintShown:0,recent:[],hpos:-1,draft:''};
+const S={i:0,max:0,fails:0,pdone:0,noFollow:false,told:false,hold:false,anchor:null,live:false,snap:null,snapCwd:HOME,hintShown:0,recent:[],hpos:-1,draft:''};
 const cfg=Object.assign({mode:'builtin',auto:true,base:'',key:'',model:''},store.get('cfg',{}));
 if(window.NativeBridge&&cfg.mode==='builtin')cfg.mode='custom';
 let sampleFn=null,aiCtl=null,aiDenied=false;
@@ -1349,7 +1628,7 @@ function typeIn(el){const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),n
   if(!total)return;for(const c of el.children)c.classList.add('pend');el.classList.add('pend');
   TW.q.push({el,nodes,total,i:0,off:0,step:Math.max(1,Math.ceil(total/200))});
   $('line').classList.add('busy');if(!TW.timer)TW.timer=setInterval(tick,16);}
-function follow(){const o=$('term'),a=S.anchor;if(!a||!a.isConnected)return;
+function follow(){const o=$('term'),a=S.anchor;if(S.noFollow||!a||!a.isConnected)return;
   const target=Math.max(0,Math.min(a.offsetTop-8,o.scrollHeight-o.clientHeight));if(target>o.scrollTop)o.scrollTop=target;}
 function tick(all){
   do{const job=TW.q[0];if(!job)break;job.el.classList.remove('pend');let k=all?Infinity:job.step;
@@ -1368,10 +1647,10 @@ let fbEl=null;
 function setFb(cls,html){fbEl=print(html,'card '+cls);return fbEl;}
 /* 只往下挪，而且最多挪到“anchor 这一行顶到屏幕上沿”为止：你刚敲的那行不会被翻走 */
 function settle(anchor){const o=$('term');S.anchor=anchor;const target=Math.max(0,Math.min(anchor.offsetTop-8,o.scrollHeight-o.clientHeight));
-  if(TW.q.length)return;if(target>o.scrollTop+1)o.scrollTo({top:target,behavior:calm?'auto':'smooth'});}
+  if(TW.q.length||S.noFollow)return;if(target>o.scrollTop+1)o.scrollTo({top:target,behavior:calm?'auto':'smooth'});}
 function toCard(el){settle(el);}
 function lessonCard(){const L=LESSONS[S.i];
-  const el=L?print(`<span class="step">[${S.i+1}/${LESSONS.length}] ${esc(L.ch)}</span><h2>${esc(L.title)}</h2>${L.teach}<p class="todo">${L.goal}</p>${L.parts?partsHtml(L):''}`,'card lesson')
+  const el=L?print(`<span class="step">${S.i+1}/${LESSONS.length}  ${esc(L.ch)}</span><h2>${esc(L.title)}</h2>${L.teach}<p class="todo">${L.goal}</p>${L.parts?partsHtml(L):''}`,'card lesson')
     :print('<h2>全部学完了</h2><p>所有课程都走完了。现在终端归你，想敲什么敲什么，搞乱了也没关系。</p><table><tr><td><code>ls</code> <code>cd</code> <code>cat</code></td><td>看和走</td></tr><tr><td><code>mkdir</code> <code>cp</code> <code>mv</code> <code>rm</code> <code>nano</code></td><td>改东西</td></tr><tr><td><code>grep</code> <code>find</code> <code>|</code></td><td>找东西、接管道</td></tr><tr><td><code>chmod</code> <code>sudo</code></td><td>权限</td></tr><tr><td><code>ps</code> <code>top</code> <code>kill</code></td><td>进程</td></tr><tr><td><code>tar</code> <code>df</code> <code>du</code> <code>free</code></td><td>打包、看系统状况</td></tr><tr><td><code>apt</code> <code>ping</code> <code>curl</code></td><td>装软件、查网络</td></tr></table><p>敲 <code>help</code> 能看到全部命令，敲 <code>#</code> 加问题随时问老师。这里学的每一条，在真的 Linux 上都是同样的敲法。回 Termux 里照着再敲一遍，才算真的会了。</p>','card lesson');
   return el;}
 function setHelp(open){$('help').hidden=!open;}
@@ -1380,10 +1659,10 @@ function partsHtml(L){return '<ul>'+L.parts(sh).map(([label,done])=>`<li${done?'
 function renderParts(show){const L=LESSONS[S.i];if(partsEl){partsEl.remove();partsEl=null;}if(!show||!L||!L.parts)return;partsEl=print(partsHtml(L),'card info');}
 function renderHead(){const n=LESSONS.length,free=S.i>=FREE;
   $('chap').textContent=free?'自由练习':LESSONS[S.i].ch;
-  $('count').textContent=free?`${n}/${n}`:`${S.i+1}/${n}`;
+  $('count').textContent=free?`[${n}/${n}]`:`[${S.i+1}/${n}]`;
   $('barfill').style.width=(free?100:Math.round(S.i/n*100))+'%';
   $('ps1').textContent=prompt();}
-function enter(i,quiet,anchor){S.i=i;S.max=Math.max(S.max,i);S.fails=0;S.hintShown=0;S.told=false;stopAI();fbEl=null;partsEl=null;
+function enter(i,quiet,anchor){if(!S.hold)S.noFollow=false;S.i=i;S.max=Math.max(S.max,i);S.fails=0;S.hintShown=0;S.told=false;stopAI();fbEl=null;partsEl=null;
   store.set('prog',{i:S.i,max:S.max});
   if(i>=FREE){renderHead();const c=lessonCard();toCard(anchor||c);return;}
   const L=LESSONS[i];const before=sh.cwd;if(L.pre)L.pre(sh);sh.fix();
@@ -1398,7 +1677,7 @@ function hintHtml(L,level){if(level<=0)return '';
   return `<div class="hintline">照着做：${L.solText||L.sol.filter(s=>typeof s==='string').map(s=>`<code>${esc(s)}</code>`).join('，然后 ')}</div>`;}
 
 function submit(){const line=$('cmd').value;$('cmd').value='';S.hpos=-1;S.draft='';
-  flushType();S.hold=true;const cmdEl=print(`<span class="ps">${esc(prompt())}</span> ${esc(line)}`,'',true);
+  flushType();S.noFollow=false;S.hold=true;const cmdEl=print(`<span class="ps">${esc(prompt())}</span> ${esc(line)}`,'',true);
   const q=line.trim().match(/^[#＃]\s*([\s\S]*)$/);
   try{if(q)askLine(line,q[1].trim());else judge(sh.run(line),cmdEl);}finally{S.hold=false;}
   settle($('out').contains(cmdEl)?cmdEl:($('out').firstElementChild||$('line')));}
@@ -1452,7 +1731,7 @@ function edExit(){if(!ED)return;
   if($('edText').value!==ED.orig&&!ED.sure){ED.sure=true;$('edExit').textContent='^X 不保存就退出';edMsg('改动还没保存。先点“^O 保存”；真不想要这些改动，就再点一次退出。');return;}
   const {r,cmdEl,saved}=ED;ED=null;$('editor').hidden=true;
   r.edit=null;r.edited=true;r.saved=saved;S.hold=true;
-  try{judge(r,cmdEl);}finally{S.hold=false;}
+  try{if(saved&&r.segs.some(x=>x.cmd==='crontab'))print('crontab: installing new crontab','',true);judge(r,cmdEl);}finally{S.hold=false;}
   settle(cmdEl.isConnected?cmdEl:$('line'));focusCmd();}
 $('edSave').addEventListener('click',edSave);$('edExit').addEventListener('click',edExit);
 $('edText').addEventListener('keydown',e=>{if(e.ctrlKey&&(e.key==='o'||e.key==='s')){e.preventDefault();edSave();}else if(e.ctrlKey&&e.key==='x'){e.preventDefault();edExit();}});
@@ -1508,14 +1787,21 @@ async function ask(promptText,onText,signal){
 async function teacher(promptText){stopAI();const ctl=new AbortController();aiCtl=ctl;
   const f=fbEl&&fbEl.isConnected?fbEl:setFb('info','');
   const old=f.querySelector('.ai');if(old)old.remove();
-  const box=document.createElement('div');box.className='ai wait';box.innerHTML='<span class="who">老师：</span><span class="aitext">在看你敲的……</span>';const bt=f.querySelector('.btns');if(bt)f.insertBefore(box,bt);else f.appendChild(box);
-  const keep=()=>{if(S.anchor&&S.anchor.isConnected)settle(S.anchor);};keep();
-  const body=box.querySelector('.aitext');
-  try{const {text,note}=await ask(promptText,t=>{if(ctl.signal.aborted)return;box.classList.remove('wait');body.innerHTML=mdLite(t);keep();},ctl.signal);
-    if(ctl.signal.aborted)return;box.classList.remove('wait');body.innerHTML=mdLite(text)+(note?`<br><span style="color:var(--mute)">（${esc(note)}）</span>`:'');}
-  catch(e){if(ctl.signal.aborted||(e&&e.name==='AbortError'))return;
+  const box=document.createElement('div');box.className='ai wait';box.innerHTML='<span class="who">老师：</span><span class="aitext">想一下……</span>';f.appendChild(box);
+  const body=box.querySelector('.aitext');follow();
+  const tw={full:'',shown:0,done:false,tail:''};
+  const paint=()=>{body.innerHTML=mdLite(tw.full.slice(0,tw.shown))+(tw.done&&tw.shown>=tw.full.length?tw.tail:'');follow();};
+  const timer=setInterval(()=>{if(ctl.signal.aborted){clearInterval(timer);return;}
+    const back=tw.full.length-tw.shown;
+    if(back>0){box.classList.remove('wait');tw.shown+=calm?back:Math.max(1,Math.ceil(back/90));paint();}
+    else if(tw.done){clearInterval(timer);paint();}},16);
+  try{const {text,note}=await ask(promptText,t=>{if(t.length>=tw.shown)tw.full=t;},ctl.signal);
+    if(ctl.signal.aborted)return;
+    if(!text.startsWith(tw.full.slice(0,tw.shown)))tw.shown=0;
+    tw.full=text;tw.tail=note?`<br><span class="dim">（${esc(note)}）</span>`:'';tw.done=true;}
+  catch(e){clearInterval(timer);if(ctl.signal.aborted||(e&&e.name==='AbortError'))return;
     const code=e&&e.code;if(code==='not_granted')aiDenied=true;box.classList.remove('wait');
-    body.textContent=code==='not_granted'?'内置老师没有获得许可，所以这次没法讲。程序提示照常能用。':code==='rate_limited'?'问得太勤了，歇一会儿再问。':(e&&e.message)||'老师这次没连上。';}
+    body.textContent=code==='not_granted'?'内置老师没有获得许可，所以这次没法讲。程序提示照常能用。':code==='rate_limited'?'问得太勤了，歇一会儿再问。':(e&&e.message)||'老师这次没连上。';follow();}
   finally{if(aiCtl===ctl)aiCtl=null;}}
 
 /* ---------- 输入、补全、快捷键 ---------- */
@@ -1541,7 +1827,8 @@ $('cmd').addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();com
 $('keys').addEventListener('pointerdown',e=>{if(e.target.closest('button'))e.preventDefault();});
 $('keys').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.ins)insert(b.dataset.ins);else if(b.dataset.act==='tab')complete();else if(b.dataset.act==='up')hist(-1);else if(b.dataset.act==='down')hist(1);else if(b.dataset.act==='run'){submit();focusCmd();}});
-$('term').addEventListener('click',e=>{if(TW.q.length){flushType();return;}if(!window.getSelection().toString())focusCmd();});
+$('term').addEventListener('click',()=>{if(!window.getSelection().toString())focusCmd();});
+for(const ev of ['touchstart','pointerdown','wheel'])$('term').addEventListener(ev,()=>{S.noFollow=true;},{passive:true});
 
 function doHint(){const L=LESSONS[S.i];if(!L){setFb('info','<div>现在是自由练习，没有要完成的目标。</div>');return;}S.hintShown=Math.min(S.hintShown+1,3);
   setFb('info',hintHtml(L,S.hintShown));}
@@ -1562,10 +1849,10 @@ $('btnList').addEventListener('click',()=>{const t=$('toc');t.innerHTML='';const
   LESSONS.forEach((L,i)=>{let g=groups[groups.length-1];if(!g||g.ch!==L.ch){g={ch:L.ch,items:[]};groups.push(g);}g.items.push(i);});
   groups.forEach((g,gi)=>{const done=g.items.filter(i=>i<S.max).length,cur=g.items.includes(S.i);
     const d=document.createElement('details');d.className='chap';d.open=cur;
-    const sum=document.createElement('summary');sum.innerHTML=`<span class="cn">${gi+1}. ${esc(g.ch)}</span><span class="cc">${cur?'正在学 · ':''}${done}/${g.items.length}</span>`;d.appendChild(sum);
+    const sum=document.createElement('summary');sum.innerHTML=`<span class="cn">${gi+1}. ${esc(g.ch)}</span><span class="cc">${done}/${g.items.length}</span>`;d.appendChild(sum);
     const wrap=document.createElement('div');wrap.className='steps';
     g.items.forEach(i=>{const b=document.createElement('button');b.type='button';b.className=(i===S.i?'cur ':'')+(i<S.max?'done':'');
-      b.innerHTML=`<span class="n">${String(i+1).padStart(2,'0')}</span><span>${esc(LESSONS[i].title)}${i<S.max?'（学过）':''}</span>`;
+      b.innerHTML=`<span class="n">${String(i+1).padStart(2,'0')}</span><span>${esc(LESSONS[i].title)}</span>`;
       b.addEventListener('click',()=>{$('drawer').hidden=true;flushType();enter(i);focusCmd();});wrap.appendChild(b);});
     d.appendChild(wrap);t.appendChild(d);});
   openSheet('drawer');});

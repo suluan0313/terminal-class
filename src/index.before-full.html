@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>终端小课</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=ZCOOL+XiaoWei&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* 布局：整页就是一个终端。讲解、纠错、通过提示都当作终端里的文字印出来，只用左边一条细色线区分是谁在说话；底下固定输入行和快捷键 */
+  color-scheme: dark;
+  --bg:#2b2c35;
+  --panel:#343641;
+  --term:#23242b;
+  --line:#474a59;
+  --ink:#e8e5f0;
+  --mute:#a09db2;
+  --accent:#f1b6c6;
+  --ok:#a9d9bb;
+  --warn:#f0cf9c;
+  --dir:#a3c8f2;
+  /* 字号跟着屏幕宽度走：390 宽的手机上正好是 13.5px，小屏不低于 12px，大屏不超过 15px */
+  --fs:clamp(12px,3.46vw,15px);
+  --display:"ZCOOL XiaoWei","Songti SC","Noto Serif SC",serif;
+  --body:-apple-system,"PingFang SC","HarmonyOS Sans SC","MiSans","Noto Sans SC","Microsoft YaHei",sans-serif;
+  --mono:"JetBrains Mono","Cascadia Mono","Menlo","Consolas","Noto Sans Mono CJK SC",monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--term);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.65;-webkit-text-size-adjust:100%}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+code{font-family:var(--mono);font-size:1em;color:var(--accent);background:rgba(241,182,198,.1);border-radius:4px;padding:0 4px;white-space:nowrap}
+[hidden]{display:none!important}
+
+#app{height:var(--vh,100%);display:flex;flex-direction:column;max-width:760px;margin:0 auto;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+
+header{display:flex;align-items:center;gap:clamp(4px,2vw,8px);padding:6px clamp(10px,4vw,16px);background:var(--term);border-bottom:1px solid var(--line)}
+.brand{font-family:var(--display);font-size:20px;letter-spacing:.06em;white-space:nowrap}
+.prog{flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute)}
+#chap{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{flex:1;height:4px;border-radius:2px;background:var(--line);overflow:hidden;min-width:24px}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+#count{font-variant-numeric:tabular-nums;white-space:nowrap}
+.ghost{background:none;border:1px solid var(--line);border-radius:8px;padding:4px clamp(6px,2.4vw,10px);font-size:calc(var(--fs) - .5px);color:var(--mute);white-space:nowrap}
+.ghost:active{background:var(--panel)}
+
+#askForm{display:flex;gap:8px}
+#askInput{flex:1;min-width:0;background:var(--term);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.acts .ghost{padding:8px 14px;color:var(--ink)}
+.primary{background:var(--accent);color:#3a2a31;border:0;border-radius:8px;padding:7px 18px;font-weight:600}
+.primary:active{filter:brightness(.92)}
+
+#term{flex:1 1 0;min-height:110px;background:var(--term);overflow-y:auto;position:relative;font-family:var(--mono);font-size:var(--fs);line-height:1.55}
+#out{padding:6px clamp(10px,4vw,16px) 0;white-space:pre-wrap;word-break:break-all}
+#out .card{white-space:normal;word-break:normal;border-left:2px solid var(--line);padding:1px 0 1px 10px;margin:8px 0;display:flex;flex-direction:column;gap:5px}
+.card.lesson{border-left-color:var(--accent)}
+.pend{display:none!important}
+#line.busy{opacity:0}
+.card.ok{border-left-color:var(--ok)}
+.card.warn{border-left-color:var(--warn)}
+.card .step{font-size:11.5px;color:var(--mute)}
+.card h2{margin:0;font:inherit;font-weight:600;color:var(--accent)}
+.card p{margin:0}
+.card .todo{color:var(--ink);font-weight:600}
+.card .todo::before{content:"→ ";color:var(--accent)}
+.card table{border-collapse:collapse;width:100%}
+.card td{padding:2px 8px 2px 0;vertical-align:top}
+.card td:first-child{white-space:nowrap}
+.card .lead{font-weight:600}
+.card.ok .lead{color:var(--ok)}
+.card.warn .lead{color:var(--warn)}
+.card .dim{color:var(--mute)}
+.card ul{list-style:none;margin:0;padding:0}
+.card li{color:var(--mute)}
+.card li::before{content:"○ "}
+.card li.done{color:var(--ok)}
+.card li.done::before{content:"● "}
+.hintline{color:var(--ink)}
+.ai .who{color:var(--accent)}
+.ai.wait .aitext{color:var(--mute)}
+#out .ps{color:var(--ok)}
+#out .err{color:var(--ink)}
+.card .zh{color:var(--warn)}
+#out .d{color:var(--dir);font-weight:600}
+#out .sys{color:var(--mute)}
+#line{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px;padding:0 clamp(10px,4vw,16px) 40px}
+#ps1{color:var(--ok);white-space:nowrap}
+#cmd{flex:1;min-width:120px;background:none;border:0;outline:0;font-family:var(--mono);font-size:var(--fs);line-height:1.55;padding:0;caret-color:var(--accent)}
+
+#keys{display:grid;grid-template-columns:repeat(5,1fr) 1.25fr;gap:3px;padding:3px clamp(8px,3vw,12px) 4px;background:var(--term);border-top:1px solid var(--line)}
+#keys button{height:calc(var(--fs)*1.75);min-width:0;border:1px solid var(--line);border-radius:6px;background:none;color:var(--mute);font-family:var(--mono);font-size:calc(var(--fs) - 1px);padding:0}
+#keys button:active{background:var(--line);color:var(--ink)}
+#keys .run{grid-column:6;grid-row:1/3;height:auto;font-family:var(--body);color:var(--accent);border-color:rgba(241,182,198,.45);background:rgba(241,182,198,.08)}
+
+/* 很窄的屏幕：顶栏只留进度条和数字 */
+@media (max-width:345px){#chap{display:none}}
+/* 横屏或平板：按键排成一行，少占高度 */
+@media (min-width:600px){#keys{grid-template-columns:repeat(10,1fr) 1.4fr}#keys .run{order:1;grid-column:auto;grid-row:auto}}
+/* 屏幕很矮（横屏手机）：顶栏和留白再收一点 */
+@media (max-height:420px){header{padding-top:3px;padding-bottom:3px}#line{padding-bottom:16px}}
+
+.sheet{position:fixed;inset:0;background:rgba(20,20,26,.6);display:flex;justify-content:center;align-items:flex-end;z-index:10}
+.sheet .box{background:var(--bg);border:1px solid var(--line);border-bottom:0;border-radius:16px 16px 0 0;width:100%;max-width:760px;max-height:86%;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+.sheet h3{margin:0;font-family:var(--display);font-weight:400;font-size:20px;display:flex;justify-content:space-between;align-items:center}
+#toc{display:flex;flex-direction:column;gap:6px}
+.chap{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.chap summary{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}
+.chap summary::-webkit-details-marker{display:none}
+.chap summary::before{content:"+";font-family:var(--mono);color:var(--accent);width:1em;flex:none}
+.chap[open] summary::before{content:"-"}
+.chap .cn{flex:1}
+.chap .cc{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.chap .steps{padding:0 8px 8px}
+.steps{display:flex;flex-direction:column;gap:4px}
+.steps button{display:flex;gap:10px;text-align:left;background:var(--panel);border:1px solid transparent;border-radius:8px;padding:7px 12px}
+.steps button .n{color:var(--mute);font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:12px;padding-top:3px}
+.steps button.cur{border-color:var(--accent)}
+.steps button.done .n{color:var(--ok)}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:13px;color:var(--mute)}
+.field input[type=text],.field input[type=password]{background:var(--term);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-family:var(--mono);font-size:13px;width:100%}
+.radio{display:flex;flex-direction:column;gap:6px}
+.radio label,.check{display:flex;gap:8px;align-items:flex-start;color:var(--ink);font-size:14px}
+.note{font-size:12.5px;color:var(--mute);margin:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#testOut{font-size:13px;color:var(--mute)}
+.danger{color:var(--warn);border-color:rgba(240,207,156,.4)}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="prog"><span id="chap"></span><div class="bar"><i id="barfill"></i></div><span id="count"></span></div>
+    <button class="ghost" id="btnHelp" type="button">帮助</button>
+    <button class="ghost" id="btnList" type="button">目录</button>
+    <button class="ghost" id="btnSet" type="button">设置</button>
+  </header>
+
+  <section id="term" aria-label="终端">
+    <div id="out"></div>
+    <form id="line"><label id="ps1" for="cmd"></label><input id="cmd" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="命令输入"></form>
+  </section>
+
+  <div id="keys" aria-label="快捷键">
+    <button type="button" data-act="tab">Tab</button>
+    <button type="button" data-act="up">↑</button>
+    <button type="button" data-act="down">↓</button>
+    <button type="button" data-ins="-">-</button>
+    <button type="button" data-ins="/">/</button>
+    <button type="button" data-act="run" class="run">回车</button>
+    <button type="button" data-ins="~">~</button>
+    <button type="button" data-ins="..">..</button>
+    <button type="button" data-ins="# ">#</button>
+    <button type="button" data-ins=">">&gt;</button>
+    <button type="button" data-ins="|">|</button>
+  </div>
+</div>
+
+<div class="sheet" id="help" hidden><div class="box">
+  <h3>帮助 <button class="ghost" type="button" data-close>关闭</button></h3>
+  <div class="acts">
+    <button class="ghost" id="btnHint" type="button">给点提示</button>
+    <button class="ghost" id="btnAgain" type="button">再看讲解</button>
+    <button class="ghost" id="btnReset" type="button">重来这一步</button>
+  </div>
+  <div class="field"><label for="askInput">问老师一句（在终端里敲 # 加问题也一样）</label>
+    <form id="askForm"><input id="askInput" type="text" placeholder="比如：-l 是什么意思" autocomplete="off"><button class="ghost" type="submit">发送</button></form></div>
+</div></div>
+
+<div class="sheet" id="drawer" hidden><div class="box">
+  <h3>目录 <button class="ghost" type="button" data-close>关闭</button></h3>
+  <div id="toc"></div>
+</div></div>
+
+<div class="sheet" id="settings" hidden><div class="box">
+  <h3>设置 <button class="ghost" type="button" data-close>关闭</button></h3>
+  <div class="field"><label>敲错的时候，谁来讲解</label>
+    <div class="radio">
+      <label><input type="radio" name="mode" id="modeBuiltin" value="builtin"> <span>内置老师（这个页面里直接能用）</span></label>
+      <label><input type="radio" name="mode" id="modeCustom" value="custom"> <span>我自己的模型接口</span></label>
+      <label><input type="radio" name="mode" id="modeOff" value="off"> <span>不用模型，只用程序提示</span></label>
+    </div>
+  </div>
+  <label class="check"><input type="checkbox" id="autoAI"> <span>敲错时自动请老师看一眼（关掉就只在点“问老师”时才问）</span></label>
+  <div class="field"><label for="apiBase">接口地址</label><input type="text" id="apiBase" placeholder="https://api.deepseek.com/v1" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+  <div class="field"><label for="apiKey">密钥</label><input type="password" id="apiKey" placeholder="sk-..." autocomplete="off"></div>
+  <div class="field"><label for="apiModel">模型名</label><input type="text" id="apiModel" placeholder="deepseek-chat" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+  <p class="note">接口用的是通用格式（地址后面接 /chat/completions），大多数厂商都认。密钥只存在这台手机的浏览器里。注意：现在这个网页预览会拦住外部接口，自己的接口要等打包成 app 之后才连得上；连不上时会自动换回内置老师。</p>
+  <div class="row"><button class="ghost" type="button" id="btnTest">测试连接</button><span id="testOut"></span></div>
+  <div class="row"><button class="ghost danger" type="button" id="btnWipe">清空全部进度</button><span id="wipeOut" class="note"></span></div>
+</div></div>
+
+<script>
+/*CORE-START*/
+const HOME='/home/you';
+const D=(c={})=>({t:'d',c});
+const F=(s='')=>({t:'f',s});
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+function newFS(){return D({
+  home:D({you:D({
+    'hello.txt':F('你好呀，欢迎来到终端。\n这里没有图标，只有文字，但它什么都能做。\n'),
+    '.secret':F('被你发现了。名字以点开头的文件，平时是藏起来的。\n'),
+    documents:D({'shopping.txt':F('牛奶\n鸡蛋\n猫粮\n'),'diary.txt':F('今天开始学 Linux。\n')}),
+    pictures:D({'cat.png':F('（这是一张图片，终端里直接看不了）\n')}),
+    music:D({})
+  })}),
+  etc:D({hostname:F('xiaowo\n'),'os-release':F('NAME="XiaoWo Linux"\nVERSION="1.0"\n')}),
+  tmp:D({}),
+  var:D({log:D({syslog:F('Nov 15 16:00:01 xiaowo systemd: Started.\n')})}),
+  bin:D({})
+});}
+function clone(n){return n.t==='f'?F(n.s):D(Object.fromEntries(Object.keys(n.c).map(k=>[k,clone(n.c[k])])));}
+function norm(cwd,p){
+  if(p==='~')p=HOME;else if(p.startsWith('~/'))p=HOME+p.slice(1);
+  const parts=(p.startsWith('/')?p:cwd+'/'+p).split('/'),out=[];
+  for(const s of parts){if(!s||s==='.')continue;if(s==='..')out.pop();else out.push(s);}
+  return '/'+out.join('/');
+}
+function get(fs,abs){let n=fs;if(abs==='/')return n;for(const s of abs.slice(1).split('/')){if(!n||n.t!=='d'||!own(n.c,s))return null;n=n.c[s];}return n;}
+const dirname=a=>{const i=a.lastIndexOf('/');return i<=0?'/':a.slice(0,i);};
+const basename=a=>a.slice(a.lastIndexOf('/')+1);
+const E=(m,code=1)=>({out:'',err:m+'\n',code});
+const OK=(out='')=>({out,err:'',code:0});
+function opts(args,allowed){const o={},rest=[];let bad=null,end=false;
+  for(const a of args){if(!end&&a==='--'){end=true;continue;}
+    if(!end&&a.length>1&&a[0]==='-'){for(const ch of a.slice(1)){if(allowed.includes(ch))o[ch]=true;else bad=bad||ch;}}
+    else rest.push(a);}
+  return {o,rest,bad};}
+function tokenize(line){const toks=[];let cur='',q=null,has=false;
+  const push=()=>{if(cur||has){toks.push({v:cur});cur='';has=false;}};
+  for(let i=0;i<line.length;i++){const ch=line[i];
+    if(q){if(ch===q)q=null;else cur+=ch;continue;}
+    if(ch==='"'||ch==="'"){q=ch;has=true;continue;}
+    if(ch===' '||ch==='\t'){push();continue;}
+    if(ch==='|'){push();toks.push({op:'|'});continue;}
+    if(ch==='>'){push();if(line[i+1]==='>'){toks.push({op:'>>'});i++;}else toks.push({op:'>'});continue;}
+    cur+=ch;}
+  if(q)return {error:'引号没有成对出现'};
+  push();return {toks};}
+function size(s){let n=0;for(const ch of s){const c=ch.codePointAt(0);n+=c<0x80?1:c<0x800?2:c<0x10000?3:4;}return n;}
+function longLine(name,e){const d=e.t==='d';return `${d?'drwxr-xr-x':'-rw-r--r--'} ${d?2:1} you you ${String(d?4096:size(e.s)).padStart(5)} Nov 15 16:05 ${name}`;}
+function lines(s){const a=s.split('\n');if(a[a.length-1]==='')a.pop();return a;}
+function readInputs(sh,name,files,stdin){
+  if(!files.length)return {parts:[{name:'',s:stdin}],err:'',code:0};
+  const parts=[];let err='',code=0;
+  for(const f of files){const n=get(sh.fs,norm(sh.cwd,f));
+    if(!n){err+=`${name}: ${f}: No such file or directory\n`;code=1;}
+    else if(n.t==='d'){err+=`${name}: ${f}: Is a directory\n`;code=1;}
+    else parts.push({name:f,s:n.s});}
+  return {parts,err,code};}
+const CMDS={
+  pwd:(sh)=>OK(sh.cwd+'\n'),
+  whoami:()=>OK('you\n'),
+  hostname:()=>OK('xiaowo\n'),
+  date:()=>OK(new Date().toString()+'\n'),
+  clear:()=>({out:'',err:'',code:0,clear:true}),
+  history:(sh)=>OK(sh.hist.map((h,i)=>String(i+1).padStart(4)+'  '+h).join('\n')+(sh.hist.length?'\n':'')),
+  help:()=>OK('这里能用的命令：\n  pwd      我在哪\n  ls       看这里有什么（-l 详细，-a 连隐藏的也看）\n  cd       走到别的目录\n  cat      看文件内容\n  mkdir    建文件夹\n  touch    建空文件\n  echo     把一句话打出来（配合 > 写进文件）\n  cp       复制\n  mv       移动 / 改名\n  rm       删除（-r 删文件夹）\n  rmdir    删空文件夹\n  head tail grep wc    看开头 / 看结尾 / 找字 / 数数\n  clear    清屏\n  history  看敲过的命令\n'),
+  man:()=>E('这里没装 man。敲 help 能看到有哪些命令。'),
+  sudo:()=>E('这台练习机上不需要 sudo，直接敲后面的命令就行。'),
+  exit:()=>E('这是练习终端，关不掉的。'),
+  ls(sh,args,stdin,tty){const {o,rest,bad}=opts(args,'alh1');if(bad)return E(`ls: invalid option -- '${bad}'`,2);
+    const targets=rest.length?rest:['.'],multi=targets.length>1;let out='',err='',code=0;
+    const deco=(x,e)=>e.t==='d'&&tty?'\x01'+x+'\x02':x;
+    for(const t of targets){const n=get(sh.fs,norm(sh.cwd,t));
+      if(!n){err+=`ls: cannot access '${t}': No such file or directory\n`;code=2;continue;}
+      if(n.t==='f'){out+=(o.l?longLine(t,n):t)+'\n';continue;}
+      if(multi)out+=(out?'\n':'')+t+':\n';
+      let names=Object.keys(n.c).sort();if(!o.a)names=names.filter(x=>!x.startsWith('.'));
+      let ents=names.map(x=>[x,n.c[x]]);if(o.a)ents=[['.',n],['..',n],...ents];
+      if(o.l)out+=`total ${ents.length*4}\n`+ents.map(([x,e])=>longLine(deco(x,e),e)+'\n').join('');
+      else if(ents.length)out+=ents.map(([x,e])=>deco(x,e)).join(tty?'  ':'\n')+'\n';}
+    return {out,err,code};},
+  cd(sh,args){if(args.length>1)return E('bash: cd: too many arguments');
+    let t=args.length?args[0]:'~';if(t==='-')t=sh.prev;
+    const abs=norm(sh.cwd,t),n=get(sh.fs,abs);
+    if(!n)return E(`bash: cd: ${args[0]}: No such file or directory`);
+    if(n.t!=='d')return E(`bash: cd: ${args[0]}: Not a directory`);
+    sh.prev=sh.cwd;sh.cwd=abs;return OK();},
+  mkdir(sh,args){const {o,rest}=opts(args,'p');if(!rest.length)return E('mkdir: missing operand');
+    let err='',code=0;
+    for(const t of rest){const abs=norm(sh.cwd,t);
+      if(get(sh.fs,abs)){if(!o.p){err+=`mkdir: cannot create directory '${t}': File exists\n`;code=1;}continue;}
+      if(o.p){let n=sh.fs,bad=false;for(const s of abs.slice(1).split('/')){if(!own(n.c,s))n.c[s]=D();n=n.c[s];if(n.t!=='d'){bad=true;break;}}
+        if(bad){err+=`mkdir: cannot create directory '${t}': Not a directory\n`;code=1;}continue;}
+      const p=get(sh.fs,dirname(abs));
+      if(!p||p.t!=='d'){err+=`mkdir: cannot create directory '${t}': No such file or directory\n`;code=1;continue;}
+      p.c[basename(abs)]=D();}
+    return {out:'',err,code};},
+  touch(sh,args){const rest=args.filter(a=>!(a.length>1&&a[0]==='-'));if(!rest.length)return E('touch: missing file operand');
+    let err='',code=0;
+    for(const t of rest){const abs=norm(sh.cwd,t);if(get(sh.fs,abs))continue;
+      const p=get(sh.fs,dirname(abs));
+      if(!p||p.t!=='d'){err+=`touch: cannot touch '${t}': No such file or directory\n`;code=1;continue;}
+      p.c[basename(abs)]=F('');}
+    return {out:'',err,code};},
+  cat(sh,args,stdin){const r=readInputs(sh,'cat',args,stdin);return {out:r.parts.map(p=>p.s).join(''),err:r.err,code:r.code};},
+  echo(sh,args){let nl=true;if(args[0]==='-n'){nl=false;args=args.slice(1);}return OK(args.join(' ')+(nl?'\n':''));},
+  cp(sh,args){const {o,rest}=opts(args,'rR');const rec=o.r||o.R;
+    if(!rest.length)return E('cp: missing file operand');
+    if(rest.length<2)return E(`cp: missing destination file operand after '${rest[0]}'`);
+    const dst=rest[rest.length-1],srcs=rest.slice(0,-1),dAbs=norm(sh.cwd,dst),dNode=get(sh.fs,dAbs);
+    if(srcs.length>1&&(!dNode||dNode.t!=='d'))return E(`cp: target '${dst}' is not a directory`);
+    let err='',code=0;
+    for(const s of srcs){const sAbs=norm(sh.cwd,s),n=get(sh.fs,sAbs);
+      if(!n){err+=`cp: cannot stat '${s}': No such file or directory\n`;code=1;continue;}
+      if(n.t==='d'&&!rec){err+=`cp: -r not specified; omitting directory '${s}'\n`;code=1;continue;}
+      const target=dNode&&dNode.t==='d'?norm(dAbs,basename(sAbs)):dAbs;
+      if(target===sAbs){err+=`cp: '${s}' and '${dst}' are the same file\n`;code=1;continue;}
+      if(n.t==='d'&&(target+'/').startsWith(sAbs+'/')){err+=`cp: cannot copy a directory, '${s}', into itself\n`;code=1;continue;}
+      const p=get(sh.fs,dirname(target));
+      if(!p||p.t!=='d'){err+=`cp: cannot create regular file '${dst}': No such file or directory\n`;code=1;continue;}
+      p.c[basename(target)]=clone(n);}
+    return {out:'',err,code};},
+  mv(sh,args){const rest=args.filter(a=>!(a.length>1&&a[0]==='-'));
+    if(!rest.length)return E('mv: missing file operand');
+    if(rest.length<2)return E(`mv: missing destination file operand after '${rest[0]}'`);
+    const dst=rest[rest.length-1],srcs=rest.slice(0,-1),dAbs=norm(sh.cwd,dst),dNode=get(sh.fs,dAbs);
+    if(srcs.length>1&&(!dNode||dNode.t!=='d'))return E(`mv: target '${dst}' is not a directory`);
+    let err='',code=0;
+    for(const s of srcs){const sAbs=norm(sh.cwd,s),n=get(sh.fs,sAbs);
+      if(!n||sAbs==='/'){err+=`mv: cannot stat '${s}': No such file or directory\n`;code=1;continue;}
+      const target=dNode&&dNode.t==='d'?norm(dAbs,basename(sAbs)):dAbs;
+      if(target===sAbs)continue;
+      if((target+'/').startsWith(sAbs+'/')){err+=`mv: cannot move '${s}' to a subdirectory of itself\n`;code=1;continue;}
+      const p=get(sh.fs,dirname(target));
+      if(!p||p.t!=='d'){err+=`mv: cannot move '${s}' to '${dst}': No such file or directory\n`;code=1;continue;}
+      p.c[basename(target)]=n;delete get(sh.fs,dirname(sAbs)).c[basename(sAbs)];}
+    return {out:'',err,code};},
+  rm(sh,args){const {o,rest,bad}=opts(args,'rRf');if(bad)return E(`rm: invalid option -- '${bad}'`);
+    const rec=o.r||o.R;if(!rest.length)return o.f?OK():E('rm: missing operand');
+    let err='',code=0;
+    for(const t of rest){const abs=norm(sh.cwd,t);
+      if(abs==='/'){err+="rm: it is dangerous to operate recursively on '/'\n";code=1;continue;}
+      const n=get(sh.fs,abs);
+      if(!n){if(!o.f){err+=`rm: cannot remove '${t}': No such file or directory\n`;code=1;}continue;}
+      if(n.t==='d'&&!rec){err+=`rm: cannot remove '${t}': Is a directory\n`;code=1;continue;}
+      delete get(sh.fs,dirname(abs)).c[basename(abs)];}
+    return {out:'',err,code};},
+  rmdir(sh,args){if(!args.length)return E('rmdir: missing operand');let err='',code=0;
+    for(const t of args){const abs=norm(sh.cwd,t),n=get(sh.fs,abs);
+      const fail=m=>{err+=`rmdir: failed to remove '${t}': ${m}\n`;code=1;};
+      if(!n||abs==='/')fail('No such file or directory');else if(n.t!=='d')fail('Not a directory');
+      else if(Object.keys(n.c).length)fail('Directory not empty');
+      else delete get(sh.fs,dirname(abs)).c[basename(abs)];}
+    return {out:'',err,code};},
+  head(sh,args,stdin){return headTail(sh,'head',args,stdin);},
+  tail(sh,args,stdin){return headTail(sh,'tail',args,stdin);},
+  grep(sh,args,stdin){const {o,rest}=opts(args,'inv');if(!rest.length)return E('用法：grep 要找的字 文件名',2);
+    const pat=o.i?rest[0].toLowerCase():rest[0],r=readInputs(sh,'grep',rest.slice(1),stdin),multi=r.parts.length>1;let out='';
+    for(const p of r.parts)lines(p.s).forEach((l,i)=>{const hit=(o.i?l.toLowerCase():l).includes(pat);
+      if(hit!==!!o.v)out+=(multi?p.name+':':'')+(o.n?(i+1)+':':'')+l+'\n';});
+    return {out,err:r.err,code:r.err?2:(out?0:1)};},
+  wc(sh,args,stdin){const {o,rest}=opts(args,'lwc');const r=readInputs(sh,'wc',rest,stdin);let out='';
+    for(const p of r.parts){const l=lines(p.s).length,w=p.s.split(/\s+/).filter(Boolean).length,c=size(p.s);
+      const nums=(o.l||o.w||o.c)?[o.l&&l,o.w&&w,o.c&&c].filter(x=>x!==undefined&&x!==false):[l,w,c];
+      out+=nums.join(' ')+(p.name?' '+p.name:'')+'\n';}
+    return {out,err:r.err,code:r.code};}
+};
+function headTail(sh,name,args,stdin){let n=10;const files=[];
+  for(let i=0;i<args.length;i++){const a=args[i];
+    if(a==='-n'){n=parseInt(args[++i],10);}else if(/^-\d+$/.test(a))n=parseInt(a.slice(1),10);
+    else if(/^-n\d+$/.test(a))n=parseInt(a.slice(2),10);else files.push(a);}
+  if(!(n>=0))return E(`${name}: invalid number of lines`);
+  const r=readInputs(sh,name,files,stdin);let out='';
+  for(const p of r.parts){const ls=lines(p.s),pick=name==='head'?ls.slice(0,n):(n?ls.slice(-n):[]);out+=pick.map(l=>l+'\n').join('');}
+  return {out,err:r.err,code:r.code};}
+
+function Shell(){this.fs=newFS();this.cwd=HOME;this.prev=HOME;this.hist=[];}
+Shell.prototype.fix=function(){let c=this.cwd;while(c!=='/'&&!isD(this,c))c=dirname(c);this.cwd=c;};
+Shell.prototype.run=function(line){
+  const r={line,out:'',err:'',code:0,segs:[],cwdBefore:this.cwd,cwdAfter:this.cwd,clear:false,notFound:null,syntax:false,blank:false};
+  const tk=tokenize(line);
+  const syn=m=>{r.err='bash: '+m+'\n';r.code=2;r.syntax=true;return r;};
+  if(tk.error)return syn(tk.error);
+  if(!tk.toks.length){r.blank=true;return r;}
+  this.hist.push(line);
+  const segs=[{argv:[],redir:null}];
+  for(let i=0;i<tk.toks.length;i++){const t=tk.toks[i],cur=segs[segs.length-1];
+    if(t.op==='|')segs.push({argv:[],redir:null});
+    else if(t.op){const nx=tk.toks[i+1];if(!nx||nx.op)return syn("syntax error near unexpected token `newline'");cur.redir={op:t.op,file:nx.v};i++;}
+    else cur.argv.push(t.v);}
+  if(segs.some(s=>!s.argv.length))return syn("syntax error near unexpected token `|'");
+  r.segs=segs;let stdin='';
+  segs.forEach((s,i)=>{const name=s.argv[0],fn=own(CMDS,name)?CMDS[name]:null;let res;
+    if(!fn){res={out:'',err:`bash: ${name}: command not found\n`,code:127};r.notFound=r.notFound||name;}
+    else res=fn(this,s.argv.slice(1),stdin,i===segs.length-1&&!s.redir);
+    if(res.clear)r.clear=true;
+    let out=res.out||'',code=res.code||0;r.err+=res.err||'';
+    if(s.redir){const abs=norm(this.cwd,s.redir.file),p=get(this.fs,dirname(abs)),n=get(this.fs,abs);
+      if(!p||p.t!=='d'||abs==='/'){r.err+=`bash: ${s.redir.file}: No such file or directory\n`;code=1;}
+      else if(n&&n.t==='d'){r.err+=`bash: ${s.redir.file}: Is a directory\n`;code=1;}
+      else if(s.redir.op==='>>'&&n)n.s+=out;else p.c[basename(abs)]=F(out);
+      out='';}
+    s.code=code;stdin=out;r.code=code;});
+  r.out=stdin;this.fix();r.cwdAfter=this.cwd;return r;};
+
+const isD=(sh,p)=>{const n=get(sh.fs,p);return !!n&&n.t==='d';};
+const isF=(sh,p)=>{const n=get(sh.fs,p);return !!n&&n.t==='f';};
+const rd=(sh,p)=>{const n=get(sh.fs,p);return n&&n.t==='f'?n.s:null;};
+function put(sh,abs,node){let n=sh.fs;const parts=abs.slice(1).split('/');
+  parts.slice(0,-1).forEach(s=>{if(!own(n.c,s)||n.c[s].t!=='d')n.c[s]=D();n=n.c[s];});n.c[parts[parts.length-1]]=node;}
+function del(sh,abs){const p=get(sh.fs,dirname(abs));if(p&&p.t==='d')delete p.c[basename(abs)];}
+function base(sh,cwd){const fresh=newFS();
+  for(const p of [HOME+'/hello.txt',HOME+'/documents/shopping.txt','/etc/hostname'])if(!isF(sh,p))put(sh,p,clone(get(fresh,p)));
+  for(const p of [HOME+'/documents',HOME+'/pictures','/etc'])if(!isD(sh,p))put(sh,p,clone(get(fresh,p)));
+  if(cwd){if(!isD(sh,cwd))put(sh,cwd,D());sh.cwd=cwd;}}
+const cmdOf=r=>r.segs[0]?r.segs[0].argv[0]:'';
+const argsOf=r=>r.segs[0]?r.segs[0].argv.slice(1):[];
+const ran=(r,name)=>r.code===0&&cmdOf(r)===name;
+const flag=(r,ch)=>argsOf(r).some(a=>/^-[a-zA-Z]+$/.test(a)&&a.includes(ch));
+const hits=(r,abs)=>argsOf(r).some(a=>norm(r.cwdBefore,a)===abs);
+const showPath=p=>p===HOME?'~':p.startsWith(HOME+'/')?'~'+p.slice(HOME.length):p;
+const P=HOME+'/practice';
+
+const LESSONS=[
+{ch:'认识终端',title:'敲下第一条命令',
+ teach:'<p>你现在看到的这个深色界面就是<b>终端</b>。在这里不点图标，靠打字告诉电脑做什么。</p><p>最前面的 <code>you@xiaowo:~$</code> 叫<b>提示符</b>，意思是“我准备好了，等你下命令”。<code>you</code> 是你的用户名，<code>xiaowo</code> 是这台机器的名字。</p><p>敲一条命令，按回车，它就执行。先来个最简单的：问问电脑“我是谁”。</p><p>以后不管学到哪，忘了命令随时能问：敲一个 <code>#</code>，后面写上你的问题，回车，老师就会回答。比如 <code># 怎么看文件内容</code>。</p>',
+ goal:'敲 <code>whoami</code>，然后按回车',sol:['whoami'],
+ hints:['命令是一句英文连起来写：who am i。','全小写，中间没有空格：<code>whoami</code>'],
+ pre:sh=>base(sh,HOME),check:r=>ran(r,'whoami'),
+ pass:'电脑回答了 <code>you</code>，这是你在这台机器上的名字。一问一答，终端就是这么用的。'},
+{ch:'认识终端',title:'我现在在哪',
+ teach:'<p>在终端里，你永远“站”在某一个文件夹里面，这个位置叫<b>当前目录</b>。你敲的大多数命令，都是对着当前目录做的。</p><p>（Linux 里习惯把文件夹叫<b>目录</b>，是同一个东西。）</p><p>想知道自己站在哪，用 <code>pwd</code>。它是 print working directory 的缩写：把当前目录打出来。</p>',
+ goal:'用 <code>pwd</code> 看看自己在哪',sol:['pwd'],
+ hints:['三个字母，取自 print working directory 的首字母。','<code>pwd</code>'],
+ pre:sh=>base(sh,HOME),check:r=>ran(r,'pwd'),
+ pass:'<code>/home/you</code> 是你的<b>主目录</b>，相当于你自己的房间。最开头那个 <code>/</code> 是整个系统的最顶层，叫<b>根目录</b>，所有东西都装在它下面。'},
+{ch:'认识终端',title:'看看周围有什么',
+ teach:'<p>知道了自己在哪，接下来看看这里放了些什么。</p><p><code>ls</code> 是 list 的缩写，把当前目录里的东西列出来。</p>',
+ goal:'用 <code>ls</code> 列出这里的东西',sol:['ls'],
+ hints:['两个字母，list 去掉元音。','<code>ls</code>，是小写的 L 和 S。'],
+ pre:sh=>base(sh,HOME),check:r=>ran(r,'ls'),
+ pass:'蓝色的是文件夹，白色的是文件。你的房间里有三个文件夹和一个 <code>hello.txt</code>。'},
+{ch:'认识终端',title:'给命令加选项',
+ teach:'<p>同一条命令可以换花样，办法是在后面加<b>选项</b>：一个空格，一个减号，再跟一个字母。</p><p><code>ls -l</code> 里的 <code>-l</code> 表示 long，长格式，每样东西占一行，把细节都列出来。</p><p>注意是小写字母 l，不是数字 1。命令和选项之间一定要有空格。</p>',
+ goal:'用 <code>ls -l</code> 看详细信息',sol:['ls -l'],
+ hints:['在 ls 后面加：空格、减号、小写字母 l。','<code>ls -l</code>'],
+ pre:sh=>base(sh,HOME),check:r=>ran(r,'ls')&&flag(r,'l'),
+ wrong:r=>{if(cmdOf(r)!=='ls')return null;
+   if(argsOf(r).includes('-1'))return '你敲的是数字 1。要的是小写字母 l（键盘上 k 右边那个）。';
+   if(argsOf(r).includes('l'))return '字母 l 前面少了减号。选项要写成 <code>-l</code>，这样终端才知道它是选项，不是文件名。';
+   if(r.code===0)return '这次还是普通的 <code>ls</code>。选项要跟在后面：空格、减号、字母 l。';return null;},
+ pass:'每行最左边那串字符，第一个字母是 <code>d</code> 的就是目录（directory），是 <code>-</code> 的就是普通文件。后面依次是权限、主人、大小、修改时间、名字。权限以后再细讲。'},
+{ch:'认识终端',title:'藏起来的文件',
+ teach:'<p>Linux 里，名字以点 <code>.</code> 开头的文件是<b>隐藏文件</b>，普通的 <code>ls</code> 不显示它们。很多软件的配置都这样藏着，免得碍眼。</p><p>加上 <code>-a</code>（all，全部）就能把它们也列出来。</p>',
+ goal:'用 <code>ls -a</code> 把隐藏的也列出来',sol:['ls -a'],
+ hints:['跟上一步一样的写法，把字母换成 a。','<code>ls -a</code>'],
+ pre:sh=>base(sh,HOME),check:r=>ran(r,'ls')&&flag(r,'a'),
+ wrong:r=>cmdOf(r)==='ls'&&r.code===0?'这次没带 <code>-a</code>，隐藏文件还没露面。':null,
+ pass:'多出来一个 <code>.secret</code>。另外 <code>.</code> 代表当前目录自己，<code>..</code> 代表上一层目录，这两个每个目录里都有，下一章就用得上。选项还能合起来写，比如 <code>ls -la</code>。'},
+
+{ch:'在目录间走动',title:'走进一个文件夹',
+ teach:'<p><code>cd</code> 是 change directory 的缩写：换个目录站。后面跟上你要去的地方。</p><p>小技巧：名字不用敲全。敲 <code>cd doc</code> 之后点一下底部的 <b>Tab</b>，终端会帮你补完。</p>',
+ goal:'进到 <code>documents</code> 文件夹里',sol:['cd documents'],
+ hints:['cd 后面空一格，再写文件夹的名字。','<code>cd documents</code>'],
+ pre:sh=>base(sh,HOME),check:(r,sh)=>sh.cwd===HOME+'/documents',
+ wrong:(r,sh)=>ran(r,'cd')?`你现在走到了 <code>${showPath(sh.cwd)}</code>，要去的是主目录下面的 <code>documents</code>。`:null,
+ pass:'看提示符，<code>~</code> 后面多了 <code>/documents</code>。提示符会一直告诉你站在哪。<code>~</code> 是主目录的简写。'},
+{ch:'在目录间走动',title:'退回上一层',
+ teach:'<p>进来了，怎么出去？还记得 <code>ls -a</code> 里看到的 <code>..</code> 吗，它代表<b>上一层目录</b>。</p><p>所以 <code>cd ..</code> 就是往上退一层。<code>cd</code> 和 <code>..</code> 之间要有空格。</p><p>想先看看这里有什么也可以，随便 <code>ls</code>。</p>',
+ goal:'用 <code>cd ..</code> 退回上一层',sol:['cd ..'],
+ hints:['cd，空格，两个点。','<code>cd ..</code>'],
+ pre:sh=>base(sh,HOME+'/documents'),
+ check:(r,sh)=>ran(r,'cd')&&/^\.\.\/?$/.test(argsOf(r)[0]||'')&&sh.cwd===HOME,
+ wrong:(r,sh)=>{if(!ran(r,'cd'))return null;const a=argsOf(r)[0]||'';sh.cwd=HOME+'/documents';
+   if(/^\.\.\/?$/.test(a))return '退是退了，不过起点不对。我把你送回 <code>documents</code> 了，再退一次。';
+   return '这样走也能到别处，但这一步想让你练的是 <code>..</code>。我把你送回 <code>documents</code> 了，再试一次。';},
+ pass:'回到主目录了。<code>..</code> 可以连着用，比如 <code>cd ../..</code> 就是连退两层。'},
+{ch:'在目录间走动',title:'从根目录出发',
+ teach:'<p>路径有两种写法。</p><p><b>相对路径</b>：从你现在站的地方算起。刚才的 <code>documents</code> 和 <code>..</code> 都是。</p><p><b>绝对路径</b>：从根目录 <code>/</code> 算起，以斜杠开头。不管你站在哪，它指的都是同一个地方。</p><p>系统的配置文件都放在 <code>/etc</code> 里，去看看。</p>',
+ goal:'用绝对路径走到 <code>/etc</code>',sol:['cd /etc'],
+ hints:['cd 后面写一个以斜杠开头的路径。','<code>cd /etc</code>'],
+ pre:sh=>base(sh,HOME),check:(r,sh)=>ran(r,'cd')&&sh.cwd==='/etc',
+ wrong:(r,sh)=>{if(cmdOf(r)==='cd'&&argsOf(r)[0]==='etc')return '少了开头的斜杠。<code>etc</code> 是“当前目录下面的 etc”，你的主目录里没有它。<code>/etc</code> 才是“根目录下面的 etc”。';
+   return ran(r,'cd')?`你现在在 <code>${showPath(sh.cwd)}</code>，要去的是 <code>/etc</code>。`:null;},
+ pass:'提示符变成了 <code>/etc</code>，这里已经不是你的主目录了，所以没有 <code>~</code>。'},
+{ch:'在目录间走动',title:'一步回家',
+ teach:'<p>走远了想回主目录，不用一层层退。</p><p><code>cd ~</code> 直接回家，<code>~</code> 就是主目录的简写。更省事的是只敲 <code>cd</code>，后面什么都不跟，效果一样。</p>',
+ goal:'从 <code>/etc</code> 回到主目录',sol:['cd ~'],
+ hints:['波浪号在底部快捷键那一排。','<code>cd ~</code> 或者只敲 <code>cd</code>'],
+ pre:sh=>base(sh,'/etc'),check:(r,sh)=>ran(r,'cd')&&sh.cwd===HOME,
+ wrong:(r,sh)=>ran(r,'cd')?`你现在在 <code>${showPath(sh.cwd)}</code>，还没到家。`:null,
+ pass:'到家了。这一章学的四样：<code>cd 名字</code> 进去，<code>cd ..</code> 退出来，<code>cd /路径</code> 去任何地方，<code>cd</code> 回家。'},
+
+{ch:'看文件',title:'看一个文件里写了什么',
+ teach:'<p><code>cat</code> 把文件的内容直接打在屏幕上。后面跟文件名。</p><p>主目录里有个 <code>hello.txt</code>，打开看看。文件名也能用 Tab 补全。</p>',
+ goal:'用 <code>cat</code> 看 <code>hello.txt</code> 的内容',sol:['cat hello.txt'],
+ hints:['cat，空格，文件名（带上 .txt）。','<code>cat hello.txt</code>'],
+ pre:sh=>base(sh,HOME),needs:[HOME+'/hello.txt'],check:r=>ran(r,'cat')&&hits(r,HOME+'/hello.txt'),
+ wrong:r=>ran(r,'cat')?'这条能看文件，不过看的不是 <code>hello.txt</code>。':null,
+ pass:'内容出来了。<code>cat</code> 适合看短文件，长的会一下子刷过去。'},
+{ch:'看文件',title:'不走过去也能看',
+ teach:'<p>要看别的文件夹里的文件，不用先 <code>cd</code> 过去。把路径直接写在命令里就行：文件夹名，斜杠，文件名。</p><p><code>documents</code> 里有一张购物清单 <code>shopping.txt</code>。</p>',
+ goal:'站在主目录不动，看 <code>documents</code> 里的 <code>shopping.txt</code>',sol:['cat documents/shopping.txt'],
+ hints:['路径写法：documents，斜杠，shopping.txt，中间没有空格。','<code>cat documents/shopping.txt</code>'],
+ pre:sh=>base(sh,HOME),needs:[HOME+'/documents/shopping.txt'],check:r=>ran(r,'cat')&&hits(r,HOME+'/documents/shopping.txt'),
+ wrong:r=>{if(cmdOf(r)==='cat'&&argsOf(r).includes('shopping.txt')&&r.code!==0)return '主目录里没有 <code>shopping.txt</code>，它在 <code>documents</code> 里面。要把文件夹名写在前面，用斜杠连起来。';return null;},
+ pass:'几乎所有命令都能这样带路径用，不用跑来跑去。'},
+
+{ch:'动手改东西',title:'建一个文件夹',
+ teach:'<p>光看不过瘾，开始动手。</p><p><code>mkdir</code> 是 make directory 的缩写：建目录。后面跟新文件夹的名字。</p>',
+ goal:'在主目录里建一个叫 <code>practice</code> 的文件夹',sol:['mkdir practice'],
+ hints:['mkdir，空格，文件夹名。','<code>mkdir practice</code>'],
+ pre:sh=>{base(sh,HOME);del(sh,P);},check:(r,sh)=>isD(sh,P),
+ wrong:r=>ran(r,'mkdir')?'文件夹建好了，不过名字不是 <code>practice</code>，或者没建在主目录里。':null,
+ pass:'建好了，但终端什么都没说。在 Linux 里，没消息就是好消息，命令成功了通常不吭声。可以 <code>ls</code> 确认一下。'},
+{ch:'动手改东西',title:'建一个空文件',
+ teach:'<p><code>touch</code> 后面跟一个文件名，就会建出一个空文件。</p><p>这一步有两件事：先走进刚建的 <code>practice</code>，再在里面建文件。</p>',
+ goal:'进到 <code>practice</code> 里，建一个空文件 <code>note.txt</code>',sol:['cd practice','touch note.txt'],
+ hints:['先 <code>cd practice</code>，再用 touch 加文件名。','<code>cd practice</code>，然后 <code>touch note.txt</code>'],
+ pre:sh=>{base(sh,HOME);if(!isD(sh,P))put(sh,P,D());del(sh,P+'/note.txt');},
+ parts:sh=>[['站在 practice 里面',sh.cwd===P],['里面有 note.txt',isF(sh,P+'/note.txt')]],
+ check:(r,sh)=>isF(sh,P+'/note.txt'),
+ wrong:(r,sh)=>ran(r,'touch')?`文件是建了，但建在了 <code>${showPath(sh.cwd)}</code>。目标是 <code>practice</code> 里面的 <code>note.txt</code>。`:null,
+ pass:'<code>note.txt</code> 有了，现在里面什么都没有。'},
+{ch:'动手改东西',title:'往文件里写字',
+ teach:'<p><code>echo</code> 的本事很简单：你给它什么，它就打出什么。试试 <code>echo hello</code>。</p><p>有意思的是 <code>&gt;</code> 这个符号。它把本来要打在屏幕上的东西，改道送进一个文件里：</p><p><code>echo hello &gt; note.txt</code></p><p>意思是：把 hello 写进 note.txt。</p>',
+ goal:'把 <code>hello</code> 写进 <code>note.txt</code>',sol:['echo hello > note.txt'],
+ hints:['echo 要写的字，然后大于号，然后文件名。','<code>echo hello &gt; note.txt</code>'],
+ pre:sh=>{base(sh,P);put(sh,P+'/note.txt',F(''));},needs:[P],
+ check:(r,sh)=>(rd(sh,P+'/note.txt')||'').trim()!=='',
+ wrong:(r,sh)=>{if(!ran(r,'echo'))return null;const rd0=r.segs[0].redir;
+   if(!rd0)return '<code>echo</code> 只是把字打在屏幕上了，文件里还是空的。在后面加上 <code>&gt; note.txt</code>，让它改道进文件。';
+   return `字写进了 <code>${rd0.file}</code>，不是 <code>note.txt</code>。`;},
+ pass:'屏幕上什么都没出现，因为字被送进文件了。用 <code>cat note.txt</code> 可以看到它。'},
+{ch:'动手改东西',title:'接着往后写',
+ teach:'<p>小心：一个 <code>&gt;</code> 会把文件原来的内容<b>整个盖掉</b>，再写新的。</p><p>想在原来的后面接着写，用两个：<code>&gt;&gt;</code>，这叫追加。</p>',
+ goal:'在 <code>note.txt</code> 里再加一行 <code>world</code>，原来的 hello 要留着',sol:['echo world >> note.txt'],
+ hints:['跟上一步几乎一样，只是把一个大于号换成两个。','<code>echo world &gt;&gt; note.txt</code>'],
+ pre:sh=>{base(sh,P);if(!(rd(sh,P+'/note.txt')||'').trim())put(sh,P+'/note.txt',F('hello\n'));else put(sh,P+'/note.txt',F(lines(rd(sh,P+'/note.txt'))[0]+'\n'));},needs:[P],
+ check:(r,sh)=>lines(rd(sh,P+'/note.txt')||'').filter(l=>l.trim()).length>=2,
+ wrong:(r,sh)=>{if(!ran(r,'echo'))return null;const rd0=r.segs[0].redir;
+   if(!rd0)return '字只打在了屏幕上，没进文件。';
+   if(rd0.op==='>'&&norm(r.cwdBefore,rd0.file)===P+'/note.txt')return '这次用的是一个 <code>&gt;</code>，原来的内容被盖掉了，现在文件里只剩这一行。没关系，再用 <code>&gt;&gt;</code> 追加一行就行。';
+   return null;},
+ pass:'<code>cat note.txt</code> 看一眼，现在是两行了。记住：一个是覆盖，两个是追加。'},
+{ch:'动手改东西',title:'复制一份',
+ teach:'<p><code>cp</code> 是 copy：复制。后面跟两样东西，先写<b>原件</b>，再写<b>副本叫什么</b>。</p><p><code>cp 原件 副本</code></p>',
+ goal:'把 <code>note.txt</code> 复制一份，叫 <code>backup.txt</code>',sol:['cp note.txt backup.txt'],
+ hints:['cp，原来的文件名，新的文件名，中间都用空格隔开。','<code>cp note.txt backup.txt</code>'],
+ pre:sh=>{base(sh,P);if(!(rd(sh,P+'/note.txt')||'').trim())put(sh,P+'/note.txt',F('hello\nworld\n'));del(sh,P+'/backup.txt');},needs:[P+'/note.txt'],
+ check:(r,sh)=>isF(sh,P+'/backup.txt')&&isF(sh,P+'/note.txt'),
+ wrong:r=>ran(r,'cp')?'复制成功了，但副本的名字或位置不对。要的是 <code>practice</code> 里的 <code>backup.txt</code>。':null,
+ pass:'现在有两个内容一样的文件，互不相干，改其中一个不影响另一个。'},
+{ch:'动手改东西',title:'改个名字',
+ teach:'<p><code>mv</code> 是 move：移动。写法和 cp 一样，先写原来的，再写新的。</p><p>Linux 没有单独的“改名”命令。在同一个地方把文件移成另一个名字，就是改名。</p>',
+ goal:'把 <code>backup.txt</code> 改名成 <code>old.txt</code>',sol:['mv backup.txt old.txt'],
+ hints:['mv，现在的名字，想要的名字。','<code>mv backup.txt old.txt</code>'],
+ pre:sh=>{base(sh,P);if(!isF(sh,P+'/note.txt'))put(sh,P+'/note.txt',F('hello\nworld\n'));put(sh,P+'/backup.txt',F(rd(sh,P+'/note.txt')));del(sh,P+'/old.txt');},needs:[P+'/note.txt'],
+ check:(r,sh)=>isF(sh,P+'/old.txt')&&!get(sh.fs,P+'/backup.txt'),
+ wrong:(r,sh)=>{if(ran(r,'cp')&&isF(sh,P+'/old.txt'))return '你用的是 <code>cp</code>，所以 <code>old.txt</code> 有了，但 <code>backup.txt</code> 也还在。改名要用 <code>mv</code>。把多出来的那个处理掉，或者点“重来这一步”。';return null;},
+ pass:'<code>backup.txt</code> 不见了，变成了 <code>old.txt</code>。跟 cp 的区别是：mv 之后原来那个就没有了。'},
+{ch:'动手改东西',title:'删掉一个文件',
+ teach:'<p><code>rm</code> 是 remove：删除。后面跟要删的文件名。</p><p>要紧的一点：终端里<b>没有回收站</b>。删了就是真的没了，也不会问你确不确定。所以敲 rm 之前，多看一眼文件名。</p>',
+ goal:'删掉 <code>old.txt</code>，别碰 <code>note.txt</code>',sol:['rm old.txt'],
+ hints:['rm，空格，要删的文件名。','<code>rm old.txt</code>'],
+ pre:sh=>{base(sh,P);if(!isF(sh,P+'/note.txt'))put(sh,P+'/note.txt',F('hello\nworld\n'));put(sh,P+'/old.txt',F(rd(sh,P+'/note.txt')));},needs:[P+'/note.txt'],
+ check:(r,sh)=>!get(sh.fs,P+'/old.txt')&&isF(sh,P+'/note.txt'),
+ pass:'删掉了，一声不吭。这就是为什么要小心。'},
+{ch:'动手改东西',title:'删掉一个文件夹',
+ teach:'<p>我在主目录里放了一个没用的文件夹 <code>junk</code>，里面还有两个文件。</p><p>直接 <code>rm junk</code> 是删不掉的，rm 默认只肯删文件。要加 <code>-r</code>（recursive，递归），意思是连里面的东西一起删。</p><p>可以先故意试一次不带 -r 的，看看它怎么报错。</p>',
+ goal:'把 <code>junk</code> 文件夹连同里面的东西一起删掉',sol:['rm -r junk'],
+ hints:['rm 后面加上 -r 选项，再写文件夹名。','<code>rm -r junk</code>'],
+ pre:sh=>{base(sh,HOME);put(sh,HOME+'/junk',D({'a.txt':F('没用的东西\n'),'b.txt':F('也没用\n')}));},needs:[HOME+'/documents'],
+ check:(r,sh)=>!get(sh.fs,HOME+'/junk'),
+ wrong:r=>cmdOf(r)==='rm'&&/Is a directory/.test(r.err)?'<code>Is a directory</code> 的意思是“这是个目录”。rm 不带选项时拒绝删目录，这是在保护你。加上 <code>-r</code> 再来。':null,
+ pass:'<code>rm -r</code> 威力很大，一整个文件夹说没就没。以后在真机器上用它，先 <code>pwd</code> 和 <code>ls</code> 确认自己在哪、要删的是什么。'},
+
+{ch:'结业小考',title:'不看答案，自己来',
+ teach:'<p>这一关不告诉你敲什么，只告诉你要什么结果。前面学的都用得上，顺序你自己安排。</p><p>忘了哪条命令，敲 <code>help</code> 看一眼，或者点“问老师”。</p>',
+ goal:'在主目录里完成下面四件事',sol:['mkdir diary','cd diary','echo I am learning linux > today.txt','cp today.txt today.bak'],
+ hints:['四件事对应四条命令：建目录、进去、echo 加大于号、cp。','<code>mkdir diary</code>，<code>cd diary</code>，<code>echo linux &gt; today.txt</code>，<code>cp today.txt today.bak</code>'],
+ pre:sh=>{base(sh,HOME);del(sh,HOME+'/diary');},
+ parts:sh=>{const d=HOME+'/diary',t=rd(sh,d+'/today.txt'),b=rd(sh,d+'/today.bak');
+   return [['建一个文件夹 diary',isD(sh,d)],['里面有文件 today.txt',t!==null],['today.txt 里有一句带 linux 的话',t!==null&&/linux/i.test(t)],['复制一份叫 today.bak',b!==null&&b===t&&/linux/i.test(b)]];},
+ check:(r,sh)=>LESSONS[LESSONS.length-1].parts(sh).every(p=>p[1]),
+ pass:'全对。从一个字都不认识，到能自己建目录、写文件、做备份，这些就是每天在真 Linux 上敲得最多的命令。'}
+];
+
+const NEUTRAL=new Set(['ls','pwd','cat','clear','help','history','whoami','hostname','date','head','tail','grep','wc','echo']);
+const KNOWN=Object.keys(CMDS);
+function lev(a,b){const m=[];for(let i=0;i<=a.length;i++){m[i]=[i];}for(let j=1;j<=b.length;j++)m[0][j]=j;
+  for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+  return m[a.length][b.length];}
+const DID={cd:(r,sh)=>`你走到了 <code>${showPath(sh.cwd)}</code>`,mkdir:()=>'建了一个文件夹',touch:()=>'建了一个空文件',cp:()=>'复制了一份',mv:()=>'移动或改名了一个东西',rm:()=>'删掉了东西',rmdir:()=>'删掉了一个空文件夹'};
+/* 程序纠错：返回 {msg, simple, count}。simple 表示错得很明白，不必再请模型 */
+function diagnose(r,L,sh){
+  const here=`<code>${showPath(sh.cwd)}</code>`;
+  if(/[　！-～、。‘’“”—《》]/.test(r.line))
+    return {msg:'命令里混进了中文标点或全角字符（可能是全角空格、中文的减号或引号）。切回英文输入法再敲一遍。',simple:true,count:true};
+  if(r.syntax)return {msg:/引号/.test(r.err)?'引号要成对出现，开了一个就要关一个。':'命令没写完。<code>&gt;</code> 后面要跟文件名，<code>|</code> 两边都要有命令。',simple:true,count:true};
+  if(r.notFound){const n=r.notFound;
+    if(/^cd\.\./.test(n))return {msg:'<code>cd</code> 和 <code>..</code> 之间少了一个空格。连在一起，终端会把它当成一条叫 <code>cd..</code> 的命令，找不到。',simple:true,count:true};
+    const glued=n.match(/^([a-z]+)(-[a-zA-Z]+)$/);
+    if(glued&&KNOWN.includes(glued[1]))return {msg:`<code>${glued[1]}</code> 和 <code>${glued[2]}</code> 之间少了空格。命令和选项要分开写。`,simple:true,count:true};
+    if(n!==n.toLowerCase()&&KNOWN.includes(n.toLowerCase()))return {msg:`Linux 分大小写，<code>${n}</code> 和 <code>${n.toLowerCase()}</code> 是两回事。命令基本都是全小写，可能是输入法自动把首字母变大写了。`,simple:true,count:true};
+    let best=null,bd=3;for(const k of KNOWN){const d=lev(n,k);if(d<bd){bd=d;best=k;}}
+    if(best)return {msg:`<code>command not found</code> 的意思是“没有这条命令”。<code>${n}</code> 看着像是 <code>${best}</code> 敲错了，对一下字母和顺序。`,simple:true,count:true};
+    return {msg:`<code>command not found</code>：终端不认识 <code>${n}</code> 这条命令。每条命令开头第一个词必须是命令的名字。`,simple:false,count:true};}
+  const custom=L.wrong?L.wrong(r,sh):null;
+  if(custom)return {msg:custom,simple:false,count:true};
+  if(r.code!==0){const e=r.err;let n=get(sh.fs,sh.cwd);const names=n?Object.keys(n.c).filter(x=>!x.startsWith('.')).sort():[];
+    const listing=names.length?'这里有：'+names.map(x=>`<code>${x}</code>`).join(' '):'这里现在是空的';
+    if(/No such file or directory/.test(e))return {msg:`<code>No such file or directory</code> 的意思是“没有这个文件或目录”。终端是按你给的名字，从你站的地方去找的。你现在在 ${here}，${listing}。检查一下名字有没有拼错，或者东西是不是在别的目录里。`,simple:false,count:true};
+    if(/Not a directory/.test(e))return {msg:'<code>Not a directory</code>：你给的是一个文件，但这里需要的是目录。文件是进不去的。',simple:false,count:true};
+    if(/Is a directory/.test(e))return {msg:'<code>Is a directory</code>：你给的是一个目录，但这条命令这样写只能对文件用。',simple:false,count:true};
+    if(/File exists/.test(e))return {msg:'<code>File exists</code>：这个名字已经有了，不能再建一个同名的。',simple:true,count:true};
+    if(/missing/.test(e))return {msg:'<code>missing operand</code>：命令后面少了东西。这条命令需要你告诉它对谁下手，比如文件名或目录名。',simple:false,count:true};
+    if(/invalid option/.test(e))return {msg:'<code>invalid option</code>：这条命令不认识你给的选项字母。',simple:false,count:true};
+    if(/not specified/.test(e))return {msg:'复制目录要加 <code>-r</code>，不然 cp 只管文件。',simple:false,count:true};
+    if(/Directory not empty/.test(e))return {msg:'<code>Directory not empty</code>：<code>rmdir</code> 只能删空目录。里面有东西的话用 <code>rm -r</code>。',simple:false,count:true};
+    return {msg:'这条命令报错了，看看终端里它说了什么。',simple:false,count:true};}
+  const c=cmdOf(r);
+  if(NEUTRAL.has(c))return {msg:'',simple:true,count:false};
+  const did=DID[c]?DID[c](r,sh):'执行成功了';
+  return {msg:`这条命令本身没敲错，${did}。不过和这一步要做的事对不上，再看一眼上面的目标。`,simple:false,count:true};
+}
+/* 把 Linux 原本的英文报错逐行翻成中文 */
+const TR=[
+  [/command not found/,'找不到这条命令'],[/No such file or directory/,'没有这个文件或目录'],[/Not a directory/,'不是一个目录'],
+  [/Is a directory/,'是一个目录'],[/File exists/,'文件已经存在'],[/Directory not empty/,'目录不是空的'],[/too many arguments/,'参数太多'],
+  [/missing destination file operand after ('[^']*')/,'在 $1 后面缺少目标文件名'],[/missing file operand|missing operand/,'缺少操作对象（没说要对谁下手）'],
+  [/invalid option -- ('[^']*')/,'无效的选项 $1'],[/-r not specified; omitting directory ('[^']*')/,'没有加 -r，跳过目录 $1'],
+  [/cannot access ('[^']*')/,'无法访问 $1'],[/cannot remove ('[^']*')/,'无法删除 $1'],[/failed to remove ('[^']*')/,'删除 $1 失败'],
+  [/cannot stat ('[^']*')/,'找不到 $1'],[/cannot create directory ('[^']*')/,'无法创建目录 $1'],[/cannot create regular file ('[^']*')/,'无法创建文件 $1'],
+  [/cannot touch ('[^']*')/,'无法创建 $1'],[/cannot move ('[^']*') to a subdirectory of itself/,'不能把 $1 移到它自己里面'],[/cannot move ('[^']*') to ('[^']*')/,'无法把 $1 移到 $2'],
+  [/cannot copy a directory, ('[^']*'), into itself/,'不能把目录 $1 复制到它自己里面'],[/('[^']*') and ('[^']*') are the same file/,'$1 和 $2 是同一个文件'],
+  [/target ('[^']*') is not a directory/,'目标 $1 不是目录'],[/it is dangerous to operate recursively on ('[^']*')/,'对 $1 做递归操作很危险，拒绝执行'],
+  [/syntax error near unexpected token `newline'/,'语法错误：命令在这里突然结束了'],[/syntax error near unexpected token `\|'/,'语法错误：竖线旁边缺了命令'],
+  [/invalid number of lines/,'行数不是有效的数字']];
+function trans(err){return lines(err).filter(l=>!/[\u4e00-\u9fff]/.test(l)).map(l=>{let t=l,hit=false;for(const [re,zh] of TR)if(re.test(t)){t=t.replace(re,zh);hit=true;}
+  return hit?t.replace(/: /g,'：'):null;}).filter(Boolean);}
+/*CORE-END*/
+
+/* ---------- 界面 ---------- */
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem('tc.'+k);return v===null?d:JSON.parse(v);}catch(e){return d;}},set(k,v){try{localStorage.setItem('tc.'+k,JSON.stringify(v));}catch(e){}}};
+
+const calm=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+const sh=new Shell();
+const S={i:0,max:0,fails:0,told:false,hold:false,anchor:null,live:false,snap:null,snapCwd:HOME,hintShown:0,recent:[],hpos:-1,draft:''};
+const cfg=Object.assign({mode:'builtin',auto:true,base:'',key:'',model:''},store.get('cfg',{}));
+let sampleFn=null,aiCtl=null,aiDenied=false;
+function aiUsable(){if(cfg.mode==='off')return false;if(cfg.mode==='custom'&&cfg.base.trim()&&cfg.key.trim()&&cfg.model.trim())return true;return !!sampleFn&&!aiDenied;}
+const FREE=LESSONS.length;
+
+function prompt(){return `you@xiaowo:${showPath(sh.cwd)}$`;}
+function print(html,cls,instant){const d=document.createElement('div');if(cls)d.className=cls;d.innerHTML=html;$('out').appendChild(d);
+  if(!instant&&S.live&&!calm)typeIn(d);if(!S.hold)settle(d);return d;}
+/* 打字机：新印出来的文字一个个字符浮现，比手打快；点一下终端或再敲命令就立刻显示完 */
+const TW={q:[],timer:null};
+function typeIn(el){const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),nodes=[];let n,total=0;
+  while((n=w.nextNode())){if(!n.nodeValue)continue;let top=n.parentNode;while(top!==el&&top.parentNode!==el)top=top.parentNode;
+    nodes.push([n,n.nodeValue,top===el?null:top]);total+=n.nodeValue.length;n.nodeValue='';}
+  if(!total)return;for(const c of el.children)c.classList.add('pend');el.classList.add('pend');
+  TW.q.push({el,nodes,total,i:0,off:0,step:Math.max(1,Math.ceil(total/200))});
+  $('line').classList.add('busy');if(!TW.timer)TW.timer=setInterval(tick,16);}
+function follow(){const o=$('term'),a=S.anchor;if(!a||!a.isConnected)return;
+  const target=Math.max(0,Math.min(a.offsetTop-8,o.scrollHeight-o.clientHeight));if(target>o.scrollTop)o.scrollTop=target;}
+function tick(all){
+  do{const job=TW.q[0];if(!job)break;job.el.classList.remove('pend');let k=all?Infinity:job.step;
+    while(k>0&&job.i<job.nodes.length){const [node,full,top]=job.nodes[job.i];if(top)top.classList.remove('pend');
+      const take=Math.min(k,full.length-job.off);job.off+=take;node.nodeValue=full.slice(0,job.off);k-=take;
+      if(job.off>=full.length){job.i++;job.off=0;}}
+    if(job.i>=job.nodes.length){for(const c of job.el.children)c.classList.remove('pend');TW.q.shift();}
+  }while(all);
+  if(!TW.q.length){clearInterval(TW.timer);TW.timer=null;$('line').classList.remove('busy');}
+  follow();}
+function flushType(){if(TW.q.length)tick(true);}
+function focusCmd(){try{$('cmd').focus({preventScroll:true});}catch(e){$('cmd').focus();}}
+function toEnd(){const o=$('term');o.scrollTop=o.scrollHeight;}
+function renderOut(s){return esc(s).replace(/\x01([^\x02]*)\x02/g,'<span class="d">$1</span>');}
+let fbEl=null;
+function setFb(cls,html){fbEl=print(html,'card '+cls);return fbEl;}
+/* 只往下挪，而且最多挪到“anchor 这一行顶到屏幕上沿”为止：你刚敲的那行不会被翻走 */
+function settle(anchor){const o=$('term');S.anchor=anchor;const target=Math.max(0,Math.min(anchor.offsetTop-8,o.scrollHeight-o.clientHeight));
+  if(TW.q.length)return;if(target>o.scrollTop+1)o.scrollTo({top:target,behavior:calm?'auto':'smooth'});}
+function toCard(el){settle(el);}
+function lessonCard(){const L=LESSONS[S.i];
+  const el=L?print(`<span class="step">[${S.i+1}/${LESSONS.length}] ${esc(L.ch)}</span><h2>${esc(L.title)}</h2>${L.teach}<p class="todo">${L.goal}</p>${L.parts?partsHtml(L):''}`,'card lesson')
+    :print('<h2>全部学完了</h2><p>二十步都走完了。现在终端归你，想敲什么敲什么，搞乱了也没关系。</p><table><tr><td><code>pwd</code></td><td>我在哪</td></tr><tr><td><code>ls -la</code></td><td>这里有什么</td></tr><tr><td><code>cd</code></td><td>换地方</td></tr><tr><td><code>cat</code></td><td>看文件</td></tr><tr><td><code>mkdir</code> <code>touch</code></td><td>建目录、建文件</td></tr><tr><td><code>echo 字 &gt; 文件</code></td><td>写文件，两个大于号是追加</td></tr><tr><td><code>cp</code> <code>mv</code> <code>rm</code></td><td>复制、移动改名、删除</td></tr></table><p>这里学的每一条，在真的 Linux 上都是同样的敲法。回 Termux 里照着再敲一遍，才算真的会了。</p>','card lesson');
+  return el;}
+function setHelp(open){$('help').hidden=!open;}
+let partsEl=null;
+function partsHtml(L){return '<ul>'+L.parts(sh).map(([label,done])=>`<li${done?' class="done"':''}>${esc(label)}</li>`).join('')+'</ul>';}
+function renderParts(show){const L=LESSONS[S.i];if(partsEl){partsEl.remove();partsEl=null;}if(!show||!L||!L.parts)return;partsEl=print(partsHtml(L),'card info');}
+function renderHead(){const n=LESSONS.length,free=S.i>=FREE;
+  $('chap').textContent=free?'自由练习':LESSONS[S.i].ch;
+  $('count').textContent=free?`${n}/${n}`:`${S.i+1}/${n}`;
+  $('barfill').style.width=(free?100:Math.round(S.i/n*100))+'%';
+  $('ps1').textContent=prompt();}
+function enter(i,quiet,anchor){S.i=i;S.max=Math.max(S.max,i);S.fails=0;S.hintShown=0;S.told=false;stopAI();fbEl=null;partsEl=null;
+  store.set('prog',{i:S.i,max:S.max});
+  if(i>=FREE){renderHead();const c=lessonCard();toCard(anchor||c);return;}
+  const L=LESSONS[i];const before=sh.cwd;if(L.pre)L.pre(sh);sh.fix();
+  S.snap=clone(sh.fs);S.snapCwd=sh.cwd;renderHead();
+  const card=lessonCard();
+  if(!quiet&&before!==sh.cwd)print(`（已经把你送到 ${esc(showPath(sh.cwd))}）`,'sys');
+  toCard(anchor||card);}
+
+function hintHtml(L,level){if(level<=0)return '';
+  if(level===1)return `<div class="hintline">提示：${L.hints[0]}</div>`;
+  if(level===2)return `<div class="hintline">再说明白点：${L.hints[1]}</div>`;
+  return `<div class="hintline">照着敲：${L.sol.map(s=>`<code>${esc(s)}</code>`).join('，然后 ')}</div>`;}
+
+function submit(){const line=$('cmd').value;$('cmd').value='';S.hpos=-1;S.draft='';
+  flushType();S.hold=true;const cmdEl=print(`<span class="ps">${esc(prompt())}</span> ${esc(line)}`,'',true);
+  const q=line.trim().match(/^[#＃]\s*([\s\S]*)$/);
+  try{if(q)askLine(line,q[1].trim());else judge(sh.run(line),cmdEl);}finally{S.hold=false;}
+  settle($('out').contains(cmdEl)?cmdEl:($('out').firstElementChild||$('line')));}
+/* 以 # 开头的一行不是命令，是在问老师 */
+function askLine(line,question){sh.hist.push(line);
+  if(!question){setFb('info','<div><code>#</code> 后面写上你想问的话，比如 <code># 复制文件用哪个命令</code></div>');return;}
+  if(cfg.mode==='off'){setFb('info','<div>设置里现在选的是“不用模型”，所以没人回答。去设置里换成内置老师或自己的接口就行。</div>');return;}
+  setFb('info','');teacher(buildPrompt('ask',null,'',question));}
+function judge(r,cmdEl){
+  if(r.clear){TW.q.length=0;$('out').innerHTML='';fbEl=null;}
+  if(r.out)print(renderOut(r.out.replace(/\n$/,'')));
+  if(r.err)print(esc(r.err.replace(/\n$/,'')),'err');
+  $('ps1').textContent=prompt();
+  if(r.blank)return;
+  S.recent.push({line:r.line,out:(r.out+r.err).replace(/[\x01\x02]/g,'').slice(0,400)});if(S.recent.length>5)S.recent.shift();
+  if(S.i>=FREE)return;
+  const L=LESSONS[S.i];
+  if(L.check(r,sh)){stopAI();
+    const okEl=setFb('ok',`<div><span class="lead">对了。</span>${L.pass}</div>`);
+    enter(S.i+1,false,cmdEl);return;}
+  if(L.needs&&L.needs.some(p=>!get(sh.fs,p))){S.fails++;
+    setFb('warn','<div><span class="lead">这一步要用的东西不见了。</span>可能是刚才被删掉或挪走了。点右上角“帮助”里的“重来这一步”，我把现场恢复成这一步刚开始的样子。</div>');return;}
+  const d=diagnose(r,L,sh);$('ps1').textContent=prompt();
+  if(!d.count){renderParts(true);return;}
+  S.fails++;const level=Math.max(S.hintShown,S.fails-1);S.hintShown=Math.min(level,3);
+  const tip=!S.told&&level<1?'<div class="dim">（忘了命令或者看不懂，敲 <code>#</code> 加上你的问题就能问老师，比如 <code># 怎么回上一层</code>。）</div>':'';S.told=true;
+  const zh=trans(r.err).map(t=>`<div class="zh">译：${esc(t)}</div>`).join('');
+  setFb('warn',`${zh}<div>${d.msg}</div>${hintHtml(L,Math.min(level,3))}${L.parts?partsHtml(L):''}${tip}`);
+  if(cfg.auto&&aiUsable()&&!d.simple)teacher(buildPrompt('fix',r,d.msg));
+}
+
+/* ---------- 模型老师 ---------- */
+function stopAI(){if(aiCtl){aiCtl.abort();aiCtl=null;}}
+function plain(html){return html.replace(/<[^>]+>/g,'').replace(/&gt;/g,'>').replace(/&lt;/g,'<').replace(/&amp;/g,'&');}
+function buildPrompt(kind,r,diag,question){
+  const L=LESSONS[S.i],n=get(sh.fs,sh.cwd),ls=n?Object.keys(n.c).sort().map(k=>k+(n.c[k].t==='d'?'/':'')).join('  ')||'（空）':'';
+  let p='你是一位耐心的 Linux 入门老师。学生完全零基础，正在一个网页里的模拟终端上按教程一步步练习。这个模拟终端只支持最基础的命令：'+KNOWN.join(' ')+'。\n\n';
+  if(L)p+=`【这一步的课题】${L.title}\n【这一步的目标】${plain(L.goal)}\n【参考做法（学生看不到）】${L.sol.join(' ; ')}\n`;
+  else p+='【状态】学生已学完全部课程，正在自由练习。\n';
+  p+=`【学生当前所在目录】${sh.cwd}\n【该目录下的内容】${ls}\n`;
+  if(S.recent.length)p+='【最近敲的命令和终端输出】\n'+S.recent.map(x=>'$ '+x.line+(x.out?'\n'+x.out.trim():'')).join('\n')+'\n';
+  if(kind==='fix'){p+=`【学生刚敲的这条没有达成目标】${r.line}\n【程序的初步判断】${plain(diag)}\n【这一步已经失败的次数】${S.fails}\n\n`;
+    p+='请用中文、口语化地讲 2 到 4 句话：先说这条命令实际做了什么、或者为什么报错，再点出它和目标差在哪，最后给一个方向性的提示。'+(S.fails>=4?'学生已经失败多次，可以直接给出正确命令并解释每一部分。':'不要直接把完整的正确命令说出来，让学生自己想。')+'如果程序的初步判断有误，以你的判断为准。';}
+  else p+=`【学生的提问】${question}\n\n请用中文、口语化地回答，2 到 5 句话。如果学生是忘了某个命令、或者问某件事该用什么命令，就直接告诉她是哪条命令，并给一个能照着敲的例子，再用一句话说明每一段是什么意思。如果问的是别的，结合她眼下这一步来讲清楚。只讲这个模拟终端支持的命令；她问到这里不支持的命令时，照常解释，但要说明这里试不了。`;
+  p+='\n格式要求：不要用表情符号，不要用标题和列表，命令和文件名用反引号包起来。';
+  return p;}
+function mdLite(s){return esc(s).replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\n+/g,'<br>');}
+async function callCustom(promptText,signal){
+  const base=cfg.base.trim().replace(/\/+$/,'').replace(/\/chat\/completions$/,'');
+  let res;
+  try{res=await fetch(base+'/chat/completions',{method:'POST',signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+cfg.key.trim()},body:JSON.stringify({model:cfg.model.trim(),messages:[{role:'user',content:promptText}],temperature:0.4})});}
+  catch(e){if(e&&e.name==='AbortError')throw e;throw new Error('连不上这个地址。现在这个网页预览会拦住外部接口，要打包成 app 之后才能用自己的接口。');}
+  if(!res.ok){let t='';try{t=(await res.text()).slice(0,160);}catch(e){}throw new Error(`接口返回了错误 ${res.status}。${res.status===401?'多半是密钥不对。':res.status===404?'多半是地址或模型名不对。':''}${t}`);}
+  const j=await res.json();const text=j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;
+  if(!text)throw new Error('接口有回应，但格式不是通用的那种，读不出内容。');return text;}
+async function ask(promptText,onText,signal){
+  let note='';
+  if(cfg.mode==='custom'){
+    if(cfg.base.trim()&&cfg.key.trim()&&cfg.model.trim()){try{const t=await callCustom(promptText,signal);onText(t);return {text:t,note:''};}
+      catch(e){if(e&&e.name==='AbortError')throw e;if(!sampleFn)throw e;note=e.message+' 这次先换内置老师来讲。';}}
+    else if(!sampleFn)throw new Error('自己的接口还没填完整，去设置里把地址、密钥、模型名都填上。');
+    else note='自己的接口还没填完整，这次先用内置老师。';}
+  if(!sampleFn)throw new Error('现在连不上老师。程序提示还能照常用。');
+  const res=await sampleFn(promptText,{onText:({text})=>onText(text),signal,modelTier:'quick',cache:false});
+  return {text:res.text,note};}
+async function teacher(promptText){stopAI();const ctl=new AbortController();aiCtl=ctl;
+  const f=fbEl&&fbEl.isConnected?fbEl:setFb('info','');
+  const old=f.querySelector('.ai');if(old)old.remove();
+  const box=document.createElement('div');box.className='ai wait';box.innerHTML='<span class="who">老师：</span><span class="aitext">在看你敲的……</span>';const bt=f.querySelector('.btns');if(bt)f.insertBefore(box,bt);else f.appendChild(box);
+  const keep=()=>{if(S.anchor&&S.anchor.isConnected)settle(S.anchor);};keep();
+  const body=box.querySelector('.aitext');
+  try{const {text,note}=await ask(promptText,t=>{if(ctl.signal.aborted)return;box.classList.remove('wait');body.innerHTML=mdLite(t);keep();},ctl.signal);
+    if(ctl.signal.aborted)return;box.classList.remove('wait');body.innerHTML=mdLite(text)+(note?`<br><span style="color:var(--mute)">（${esc(note)}）</span>`:'');}
+  catch(e){if(ctl.signal.aborted||(e&&e.name==='AbortError'))return;
+    const code=e&&e.code;if(code==='not_granted')aiDenied=true;box.classList.remove('wait');
+    body.textContent=code==='not_granted'?'内置老师没有获得许可，所以这次没法讲。程序提示照常能用。':code==='rate_limited'?'问得太勤了，歇一会儿再问。':(e&&e.message)||'老师这次没连上。';}
+  finally{if(aiCtl===ctl)aiCtl=null;}}
+
+/* ---------- 输入、补全、快捷键 ---------- */
+function insert(text){const el=$('cmd'),a=el.selectionStart??el.value.length,b=el.selectionEnd??a;el.value=el.value.slice(0,a)+text+el.value.slice(b);el.setSelectionRange(a+text.length,a+text.length);focusCmd();}
+function complete(){const el=$('cmd'),v=el.value,pos=el.selectionStart??v.length,left=v.slice(0,pos),word=left.match(/(\S*)$/)[1],before=left.slice(0,left.length-word.length);
+  let cands=[],dirPart='',isCmd=before.trim()==='';
+  if(isCmd)cands=KNOWN.filter(k=>k.startsWith(word)).map(k=>({name:k,dir:false}));
+  else{const sl=word.lastIndexOf('/');dirPart=word.slice(0,sl+1);const b=word.slice(sl+1),n=get(sh.fs,norm(sh.cwd,dirPart||'.'));
+    if(n&&n.t==='d')cands=Object.keys(n.c).filter(k=>k.startsWith(b)&&(b.startsWith('.')||!k.startsWith('.'))).sort().map(k=>({name:k,dir:n.c[k].t==='d'}));}
+  if(!cands.length)return;
+  let fill;
+  if(cands.length===1)fill=cands[0].name+(cands[0].dir?'/':' ');
+  else{let pre=cands[0].name;for(const c of cands)while(!c.name.startsWith(pre))pre=pre.slice(0,-1);fill=pre;
+    print(`<span class="ps">${esc(prompt())}</span> ${esc(v)}`);print(cands.map(c=>c.dir?`<span class="d">${esc(c.name)}/</span>`:esc(c.name)).join('  '));}
+  const nw=(isCmd?'':dirPart)+fill;el.value=before+nw+v.slice(pos);const p=(before+nw).length;el.setSelectionRange(p,p);focusCmd();}
+function hist(d){const h=sh.hist;if(!h.length)return;const el=$('cmd');
+  if(S.hpos===-1){if(d>0)return;S.draft=el.value;S.hpos=h.length-1;}
+  else{S.hpos+=d;if(S.hpos>=h.length){S.hpos=-1;el.value=S.draft;focusCmd();return;}if(S.hpos<0)S.hpos=0;}
+  el.value=h[S.hpos];el.setSelectionRange(el.value.length,el.value.length);focusCmd();}
+
+$('line').addEventListener('submit',e=>{e.preventDefault();submit();});
+$('cmd').addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();complete();}else if(e.key==='ArrowUp'){e.preventDefault();hist(-1);}else if(e.key==='ArrowDown'){e.preventDefault();hist(1);}});
+$('keys').addEventListener('pointerdown',e=>{if(e.target.closest('button'))e.preventDefault();});
+$('keys').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.ins)insert(b.dataset.ins);else if(b.dataset.act==='tab')complete();else if(b.dataset.act==='up')hist(-1);else if(b.dataset.act==='down')hist(1);else if(b.dataset.act==='run'){submit();focusCmd();}});
+$('term').addEventListener('click',e=>{if(TW.q.length){flushType();return;}if(!window.getSelection().toString())focusCmd();});
+
+function doHint(){const L=LESSONS[S.i];if(!L){setFb('info','<div>现在是自由练习，没有要完成的目标。</div>');return;}S.hintShown=Math.min(S.hintShown+1,3);
+  setFb('info',hintHtml(L,S.hintShown));}
+function doReset(){if(S.i>=FREE||!S.snap)return;stopAI();sh.fs=clone(S.snap);sh.cwd=S.snapCwd;S.fails=0;
+  renderHead();setFb('info','<div>现场恢复好了，从这一步的开头再来。</div>');}
+$('btnHelp').addEventListener('click',()=>setHelp(true));
+$('btnHint').addEventListener('click',()=>{setHelp(false);doHint();focusCmd();});
+$('btnReset').addEventListener('click',()=>{setHelp(false);doReset();focusCmd();});
+$('btnAgain').addEventListener('click',()=>{setHelp(false);toCard(lessonCard());focusCmd();});
+$('askForm').addEventListener('submit',e=>{e.preventDefault();const q=$('askInput').value.trim();if(!q)return;$('askInput').value='';setHelp(false);
+  if(cfg.mode==='off'){setFb('info','<div>设置里现在选的是“不用模型”。想问老师的话，去设置里换一下。</div>');return;}
+  setFb('info',`<div class="dim">你问：${esc(q)}</div>`);teacher(buildPrompt('ask',null,'',q));focusCmd();});
+
+/* ---------- 目录 ---------- */
+function openSheet(id){$(id).hidden=false;}
+document.querySelectorAll('.sheet').forEach(s=>s.addEventListener('click',e=>{if(e.target===s||e.target.closest('[data-close]'))s.hidden=true;}));
+$('btnList').addEventListener('click',()=>{const t=$('toc');t.innerHTML='';const groups=[];
+  LESSONS.forEach((L,i)=>{let g=groups[groups.length-1];if(!g||g.ch!==L.ch){g={ch:L.ch,items:[]};groups.push(g);}g.items.push(i);});
+  groups.forEach((g,gi)=>{const done=g.items.filter(i=>i<S.max).length,cur=g.items.includes(S.i);
+    const d=document.createElement('details');d.className='chap';d.open=cur;
+    const sum=document.createElement('summary');sum.innerHTML=`<span class="cn">${gi+1}. ${esc(g.ch)}</span><span class="cc">${cur?'正在学 · ':''}${done}/${g.items.length}</span>`;d.appendChild(sum);
+    const wrap=document.createElement('div');wrap.className='steps';
+    g.items.forEach(i=>{const b=document.createElement('button');b.type='button';b.className=(i===S.i?'cur ':'')+(i<S.max?'done':'');
+      b.innerHTML=`<span class="n">${String(i+1).padStart(2,'0')}</span><span>${esc(LESSONS[i].title)}${i<S.max?'（学过）':''}</span>`;
+      b.addEventListener('click',()=>{$('drawer').hidden=true;flushType();enter(i);focusCmd();});wrap.appendChild(b);});
+    d.appendChild(wrap);t.appendChild(d);});
+  openSheet('drawer');});
+
+/* ---------- 设置 ---------- */
+function loadCfg(){$('mode'+cfg.mode[0].toUpperCase()+cfg.mode.slice(1)).checked=true;$('autoAI').checked=cfg.auto;$('apiBase').value=cfg.base;$('apiKey').value=cfg.key;$('apiModel').value=cfg.model;$('testOut').textContent='';$('wipeOut').textContent='';}
+function saveCfg(){const m=document.querySelector('input[name=mode]:checked');cfg.mode=m?m.value:'builtin';cfg.auto=$('autoAI').checked;cfg.base=$('apiBase').value;cfg.key=$('apiKey').value;cfg.model=$('apiModel').value;store.set('cfg',cfg);}
+$('btnSet').addEventListener('click',()=>{loadCfg();openSheet('settings');});
+$('settings').addEventListener('input',saveCfg);$('settings').addEventListener('change',saveCfg);
+$('btnTest').addEventListener('click',async()=>{saveCfg();const o=$('testOut');o.textContent='正在试……';
+  try{if(cfg.mode==='off'){o.textContent='现在选的是不用模型。';return;}
+    const {note}=await ask('请只回复两个字：收到',()=>{},new AbortController().signal);o.textContent=note?note:'连上了，老师在。';}
+  catch(e){o.textContent=e&&e.code==='not_granted'?'内置老师没有获得许可。':(e&&e.message)||'没连上。';}});
+let wipeArmed=false;
+$('btnWipe').addEventListener('click',()=>{if(!wipeArmed){wipeArmed=true;$('wipeOut').textContent='再点一次就真的清空，回到第一步。';return;}
+  wipeArmed=false;sh.fs=newFS();sh.cwd=HOME;sh.hist=[];S.max=0;S.recent=[];TW.q.length=0;$('out').innerHTML='';$('settings').hidden=true;enter(0,true);});
+
+window.addEventListener('resize',toEnd);
+/* 键盘弹出时，有些手机不会把页面变矮，输入行会被键盘盖住；这里按真正看得见的高度来排 */
+if(window.visualViewport){const vv=window.visualViewport;let first=true;
+  const fit=()=>{document.documentElement.style.setProperty('--vh',Math.round(vv.height)+'px');if(!first)toEnd();first=false;};
+  vv.addEventListener('resize',fit);fit();}
+/* ---------- 启动 ---------- */
+function start(saved){const p=saved&&typeof saved.i==='number'?saved:store.get('prog',{i:0,max:0});
+  S.max=Math.min(p.max||0,FREE);enter(Math.min(p.i||0,FREE),true);S.live=true;}
+try{window.claude?.hot?.snapshot?.(()=>({i:S.i,max:S.max}));}catch(e){}
+if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data??{});
+(async()=>{try{sampleFn=(await window.claude?.use?.('sample'))||null;}catch(e){sampleFn=null;}})();
+</script>
+</body>
+</html>
