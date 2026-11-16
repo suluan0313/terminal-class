@@ -1,6 +1,7 @@
 package app.xiaowo.terminalclass;
 
 import android.app.Activity;
+import android.app.NotificationManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentValues;
@@ -10,7 +11,9 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -25,6 +28,8 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /** 一个只装着网页的外壳：页面放在安装包里，断网也能打开。 */
 public class MainActivity extends Activity {
@@ -139,6 +144,49 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** 后台常驻的两个条件现在各是什么状态：电池优化有没有放行、通知有没有允许。 */
+        @JavascriptInterface
+        public String bgStatus() {
+            try {
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                return new JSONObject()
+                        .put("battery", pm != null && pm.isIgnoringBatteryOptimizations(getPackageName()))
+                        .put("notify", nm != null && nm.areNotificationsEnabled())
+                        .put("brand", String.valueOf(Build.MANUFACTURER)).toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        /**
+         * 一键开启后台常驻：先处理电池优化，再处理通知。
+         * 能弹系统的确认窗口就弹；这台手机不支持的话，就跳到最接近的设置页。返回值说明做了哪一种。
+         */
+        @JavascriptInterface
+        public String bgRequest() {
+            String pkg = getPackageName();
+            Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg));
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null && !pm.isIgnoringBatteryOptimizations(pkg)) {
+                if (launch(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + pkg)))) return "battery-dialog";
+                if (launch(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) return "battery-list";
+                return launch(details) ? "details" : "fail";
+            }
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null && !nm.areNotificationsEnabled()) {
+                if (launch(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg))) return "notify-settings";
+                return launch(details) ? "details" : "fail";
+            }
+            return "done";
+        }
+
+        /** 打开系统里这个软件的设置页。各家手机自己的“自启动”“后台运行”开关都在这里面。 */
+        @JavascriptInterface
+        public boolean openAppSettings() {
+            return launch(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+        }
+
         /** 把一段文字放进剪贴板。 */
         @JavascriptInterface
         public void copy(final String text) {
@@ -229,6 +277,23 @@ public class MainActivity extends Activity {
                 reply(id, status, text);
             }).start();
         }
+    }
+
+    /** 在主线程上打开一个系统页面，告诉调用的人打没打开。 */
+    private boolean launch(final Intent intent) {
+        final boolean[] ok = {false};
+        final CountDownLatch done = new CountDownLatch(1);
+        runOnUiThread(() -> {
+            try {
+                startActivity(intent);
+                ok[0] = true;
+            } catch (Exception ignored) {
+            } finally {
+                done.countDown();
+            }
+        });
+        try { done.await(3, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+        return ok[0];
     }
 
     private static String readAll(InputStream in) throws Exception {
