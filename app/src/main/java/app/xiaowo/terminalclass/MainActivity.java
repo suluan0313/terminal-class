@@ -121,7 +121,17 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> web.evaluateJavascript(js, null));
         }
 
+        /** 通用的联网请求：连外部 MCP 服务、和中转站同步都走这里。回给页面的是 {h: 响应头, b: 正文}。 */
+        @JavascriptInterface
+        public void http(String id, String method, String url, String headersJson, String body) {
+            send(id, method, url, null, body, headersJson == null ? "{}" : headersJson);
+        }
+
         private void send(final String id, final String method, final String url, final String key, final String body) {
+            send(id, method, url, key, body, null);
+        }
+
+        private void send(final String id, final String method, final String url, final String key, final String body, final String headersJson) {
             new Thread(() -> {
                 int status = -1;
                 String text;
@@ -131,18 +141,37 @@ public class MainActivity extends Activity {
                     c.setRequestMethod(method);
                     c.setConnectTimeout(15000);
                     c.setReadTimeout(90000);
-                    c.setRequestProperty("Accept", "application/json");
-                    c.setRequestProperty("Authorization", "Bearer " + key);
+                    if (headersJson != null) {
+                        JSONObject hs = new JSONObject(headersJson);
+                        java.util.Iterator<String> it = hs.keys();
+                        while (it.hasNext()) {
+                            String k = it.next();
+                            c.setRequestProperty(k, hs.getString(k));
+                        }
+                    } else {
+                        c.setRequestProperty("Accept", "application/json");
+                        c.setRequestProperty("Authorization", "Bearer " + key);
+                        if (body != null) c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                    }
                     if (body != null) {
                         c.setDoOutput(true);
-                        c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
                         try (OutputStream o = c.getOutputStream()) {
                             o.write(body.getBytes(StandardCharsets.UTF_8));
                         }
                     }
                     int code = c.getResponseCode();
                     InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
-                    text = in == null ? "" : readAll(in);
+                    String raw = in == null ? "" : readAll(in);
+                    if (headersJson != null) {
+                        JSONObject h = new JSONObject();
+                        String ct = c.getHeaderField("Content-Type");
+                        String sid = c.getHeaderField("Mcp-Session-Id");
+                        if (ct != null) h.put("content-type", ct);
+                        if (sid != null) h.put("mcp-session-id", sid);
+                        text = new JSONObject().put("h", h).put("b", raw).toString();
+                    } else {
+                        text = raw;
+                    }
                     status = code;
                 } catch (Exception e) {
                     status = -1;
