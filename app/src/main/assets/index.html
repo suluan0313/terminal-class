@@ -22,7 +22,7 @@
   --rule:#262626;
   --key:#161616;
   /* 字号跟着屏幕宽度走：390 宽的手机上正好是 13.5px，小屏不低于 12px，大屏不超过 15px */
-  --fs:calc(clamp(12px,3.46vw,15px)*var(--zoom,1));
+  --fs:clamp(12px,3.46vw,15px);
   --pad:clamp(10px,4vw,16px);
   --mono:"JetBrains Mono","Cascadia Mono","Menlo","Consolas","Noto Sans Mono CJK SC","PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei",monospace;
 }
@@ -47,7 +47,7 @@ header button:active{color:var(--hi)}
 .bar{height:1px;background:var(--rule)}
 .bar i{display:block;height:100%;width:0;background:var(--dim);transition:width .3s}
 
-#term{flex:1 1 0;min-height:110px;overflow-y:auto;position:relative}
+#term{flex:1 1 0;min-height:110px;overflow-y:auto;position:relative;font-size:calc(var(--fs)*var(--zoom,1))}
 #out{padding:6px var(--pad) 0;white-space:pre-wrap;word-break:break-all}
 #out .ps{color:var(--ok)}
 #out .err{color:var(--fg)}
@@ -99,7 +99,7 @@ header button:active{color:var(--hi)}
 #editor{position:fixed;top:0;left:0;right:0;height:var(--vh,100%);z-index:20;background:var(--bg);display:flex;flex-direction:column;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .ed-top{display:flex;justify-content:space-between;gap:12px;padding:2px var(--pad);background:var(--fg);color:var(--bg)}
-#edText{flex:1;min-height:0;resize:none;border:0;border-radius:0;outline:0;background:none;color:var(--fg);line-height:1.6;padding:8px var(--pad);caret-color:var(--fg)}
+#edText{font-size:calc(var(--fs)*var(--zoom,1));flex:1;min-height:0;resize:none;border:0;border-radius:0;outline:0;background:none;color:var(--fg);line-height:1.6;padding:8px var(--pad);caret-color:var(--fg)}
 .ed-msg{min-height:1.7em;padding:2px var(--pad);color:var(--warn);text-align:center}
 .ed-bar{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--rule);border-top:1px solid var(--rule)}
 .ed-bar button{height:calc(var(--fs)*2.6);background:var(--key);color:var(--fg)}
@@ -137,6 +137,17 @@ input[type=text]:focus,input[type=password]:focus{border-color:var(--fg)}
 input[type=radio],input[type=checkbox]{accent-color:#bdbdbd;margin:.35em 0 0}
 .note{color:var(--dim);margin:0}
 #cfgCustom{display:flex;flex-direction:column;gap:12px}
+#logDump{width:100%;height:30vh;resize:none;background:var(--bg);color:var(--tutor);border:1px solid #3a3a3a;border-radius:0;outline:0;padding:8px 1ch}
+#archList,#logList{display:flex;flex-direction:column}
+.sec{color:var(--dim);padding:10px 0 2px}
+.rec{border-bottom:1px solid var(--rule)}
+.rec summary{display:flex;gap:1ch;padding:7px 0;cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}
+.rec summary::-webkit-details-marker{display:none}
+.rec .rt{color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
+.rec .rq{flex:1;min-width:0;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec[open] .rq{white-space:normal;word-break:break-all}
+.rec .rb{padding:0 0 9px;color:var(--tutor);white-space:pre-wrap;word-break:break-word}
+.rec .rb .ghost{margin-top:6px}
 #sysText{width:100%;height:46vh;resize:none;background:var(--bg);color:var(--tutor);border:1px solid #3a3a3a;border-radius:0;outline:0;padding:8px 1ch;line-height:1.6}
 #sysText:not([readonly]){color:var(--fg);border-color:var(--fg)}
 .sheet.center{align-items:center;z-index:30}
@@ -161,6 +172,7 @@ select{background:var(--bg);color:var(--fg);border:1px solid #3a3a3a;border-radi
 <div id="app">
   <header>
     <span id="count"></span><span id="chap"></span>
+    <button id="btnLog" type="button">记录</button>
     <button id="btnHelp" type="button">帮助</button>
     <button id="btnList" type="button">目录</button>
     <button id="btnSet" type="button">设置</button>
@@ -219,7 +231,7 @@ select{background:var(--bg);color:var(--fg);border:1px solid #3a3a3a;border-radi
       <label><input type="radio" name="mode" id="modeOff" value="off"> <span>不用模型，只用程序提示</span></label>
     </div>
   </div>
-  <div class="field"><label>字号（两根手指在屏幕上捏合、张开也能调）</label>
+  <div class="field"><label>终端里的字号（两根手指在终端上捏合、张开也能调；顶栏和按键不跟着变）</label>
     <div class="row"><button class="ghost" type="button" id="zoomOut">小一点</button><button class="ghost" type="button" id="zoomIn">大一点</button><button class="ghost" type="button" id="zoomReset">恢复默认</button><span id="zoomVal" class="note"></span></div></div>
   <label class="check"><input type="checkbox" id="autoAI"> <span>敲错时自动请老师看一眼（关掉就只在点“问老师”时才问）</span></label>
   <div id="cfgCustom">
@@ -239,6 +251,16 @@ select{background:var(--bg);color:var(--fg);border:1px solid #3a3a3a;border-radi
   <div class="row" id="sysRow"><button class="ghost" type="button" id="btnSys">查看给老师的提示词</button><span id="sysState" class="note"></span></div>
   <div class="row" id="testRow"><button class="ghost" type="button" id="btnTest">试一下内置老师</button><span id="testOut" class="note"></span></div>
   <div class="row"><button class="ghost danger" type="button" id="btnWipe">清空全部进度</button><span id="wipeOut" class="note"></span></div>
+</div></div>
+
+<div class="sheet" id="logSheet" hidden><div class="box">
+  <h3>聊过的记录 <button class="ghost" type="button" data-close>关闭</button></h3>
+  <p class="note" id="logSum"></p>
+  <div class="row"><button class="ghost" type="button" id="logArch">整理归档</button><button class="ghost" type="button" id="logExport">导出全部</button></div>
+  <p class="note" id="logOut" role="status"></p>
+  <textarea id="logDump" readonly hidden aria-label="导出的全部记录"></textarea>
+  <div id="archList"></div>
+  <div id="logList"></div>
 </div></div>
 
 <div class="sheet" id="sysSheet" hidden><div class="box">
@@ -1670,8 +1692,8 @@ function typeIn(el){const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),n
   if(!total)return;for(const c of el.children)c.classList.add('pend');el.classList.add('pend');
   TW.q.push({el,nodes,total,i:0,off:0,step:Math.max(1,Math.ceil(total/200))});
   $('line').classList.add('busy');if(!TW.timer)TW.timer=setInterval(tick,16);}
-function follow(){const o=$('term'),a=S.anchor;if(S.noFollow||!a||!a.isConnected)return;
-  const target=Math.max(0,Math.min(a.offsetTop-8,o.scrollHeight-o.clientHeight));if(target>o.scrollTop)o.scrollTop=target;}
+function follow(){const o=$('term');if(S.noFollow)return;
+  const target=o.scrollHeight-o.clientHeight;if(target>o.scrollTop)o.scrollTop=target;}
 function tick(all){
   do{const job=TW.q[0];if(!job)break;job.el.classList.remove('pend');let k=all?Infinity:job.step;
     while(k>0&&job.i<job.nodes.length){const [node,full,top]=job.nodes[job.i];if(top)top.classList.remove('pend');
@@ -1754,7 +1776,7 @@ function judge(r,cmdEl){
   S.fails++;const level=Math.max(S.hintShown,S.fails-1);S.hintShown=Math.min(level,3);
   const tip=!S.told&&level<1?'<div class="dim">（忘了命令或者看不懂，敲 <code>#</code> 加上你的问题就能问老师，比如 <code># 怎么回上一层</code>。）</div>':'';S.told=true;
   setFb('warn',`${zh}<div>${d.msg}</div>${hintHtml(L,Math.min(level,3))}${L.parts?partsHtml(L):''}${tip}`);
-  if(cfg.auto&&aiUsable()&&!d.simple)teacher(buildPrompt('fix',r,d.msg));
+  if(cfg.auto&&aiUsable()&&!d.simple)teacher(buildPrompt('fix',r,d.msg),null,{line:r.line,diag:plain(d.msg)});
 }
 
 /* ---------- nano 编辑器 ---------- */
@@ -1895,7 +1917,7 @@ async function ask(promptText,onText,signal){
   if(!sampleFn)throw new Error('现在连不上老师。程序提示还能照常用。');
   const res=await sampleFn(TEACHER_SYS+'\n\n======== 以下是这一次的现场和学生的情况 ========\n\n'+promptText,{onText:({text})=>onText(text),signal,modelTier:'quick',cache:false});
   return {text:res.text,note};}
-async function teacher(promptText,question){stopAI();const ctl=new AbortController();aiCtl=ctl;
+async function teacher(promptText,question,meta){stopAI();const ctl=new AbortController();aiCtl=ctl;
   const f=fbEl&&fbEl.isConnected?fbEl:setFb('info','');
   const old=f.querySelector('.ai');if(old)old.remove();
   const box=document.createElement('div');box.className='ai wait';box.innerHTML='<span class="who">老师：</span><span class="aitext">想一下……</span>';f.appendChild(box);
@@ -1910,6 +1932,7 @@ async function teacher(promptText,question){stopAI();const ctl=new AbortControll
     if(ctl.signal.aborted)return;
     if(!text.startsWith(tw.full.slice(0,tw.shown)))tw.shown=0;
     if(question){S.qa.push({q:question,a:text.slice(0,600)});if(S.qa.length>3)S.qa.shift();}
+    logAdd(question?{kind:'ask',q:question,a:text}:{kind:'fix',q:(meta&&meta.line)||'',d:(meta&&meta.diag)||'',a:text});
     tw.full=text;tw.tail=note?`<br><span class="dim">（${esc(note)}）</span>`:'';tw.done=true;}
   catch(e){clearInterval(timer);if(ctl.signal.aborted||(e&&e.name==='AbortError'))return;
     const code=e&&e.code;if(code==='not_granted')aiDenied=true;box.classList.remove('wait');
@@ -2008,6 +2031,58 @@ $('btnManual').addEventListener('click',()=>{const m=$('apiModel').value.trim();
 $('btnTest').addEventListener('click',async()=>{saveCfg();const o=$('testOut');o.textContent='正在试……';
   try{const {note}=await ask('请只回复两个字：收到',()=>{},new AbortController().signal);o.textContent=note?note:'连上了，老师在。';}
   catch(e){o.textContent=e&&e.code==='not_granted'?'内置老师没有获得许可。':(e&&e.message)||'没连上。';}});
+/* ---------- 聊过的记录：只增不删；可以让模型整理成学习笔记，原始记录照样留着 ---------- */
+function loadArr(k){try{const v=JSON.parse(localStorage.getItem('tc.'+k)||'[]');return Array.isArray(v)?v:[];}catch(e){return [];}}
+let QLOG=loadArr('log'),QARCH=loadArr('arch'),logFull=false;
+function saveArr(k,v){try{localStorage.setItem('tc.'+k,JSON.stringify(v));return true;}catch(e){logFull=true;return false;}}
+function logAdd(e){const L=LESSONS[S.i];QLOG.push(Object.assign({t:Date.now(),i:S.i,step:L?L.title:'自由练习'},e));saveArr('log',QLOG);}
+const pad2=n=>String(n).padStart(2,'0');
+const stamp=t=>{const d=new Date(t);return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;};
+const recText=e=>`[${stamp(e.t)}] 第 ${e.i+1} 步「${e.step}」\n`+(e.kind==='ask'?`学生问：${e.q}`:`学生敲错：${e.q}`+(e.d?`\n程序判断：${e.d}`:''))+`\n老师答：${e.a}`;
+function recEl(sum,time,body,extra){const d=document.createElement('details');d.className='rec';
+  const s=document.createElement('summary');s.innerHTML=`<span class="rt">${esc(time)}</span><span class="rq">${esc(sum)}</span>`;d.appendChild(s);
+  const b=document.createElement('div');b.className='rb';b.textContent=body;if(extra)b.appendChild(extra);d.appendChild(b);return d;}
+function renderLog(){const done=QARCH.length?QARCH[QARCH.length-1].to:0,todo=QLOG.filter(e=>e.t>done).length;
+  $('logSum').textContent=QLOG.length?`一共 ${QLOG.length} 条，从 ${stamp(QLOG[0].t)} 开始。其中 ${todo} 条还没整理过。记录只增不删，整理之后原文也都留着。`:'还没有记录。问过老师、或者敲错后老师讲解过，这里就会有。';
+  if(logFull)$('logSum').textContent+=' 注意：手机留给这个 app 的存储空间满了，最新的记录暂时只在内存里，请先“导出全部”，在那之前别关掉 app。';
+  const a=$('archList');a.innerHTML='';
+  if(QARCH.length){const h=document.createElement('div');h.className='sec';h.textContent='整理好的笔记';a.appendChild(h);
+    for(const x of [...QARCH].reverse()){const btn=document.createElement('button');btn.type='button';btn.className='ghost';btn.textContent='分享这份笔记';
+      btn.addEventListener('click',()=>shareText(x.text,'这份笔记'));a.appendChild(recEl(`${stamp(x.from).slice(5)} 到 ${stamp(x.to).slice(5)}，${x.n} 条`,stamp(x.t).slice(5,10),x.text+'\n',btn));}}
+  const l=$('logList');l.innerHTML='';
+  if(QLOG.length){const h=document.createElement('div');h.className='sec';h.textContent='原始记录（新的在上面）';l.appendChild(h);
+    const show=QLOG.slice(-200).reverse();
+    for(const e of show)l.appendChild(recEl((e.kind==='ask'?'问：':'敲错：')+e.q,stamp(e.t).slice(5),(e.kind==='fix'&&e.d?'程序判断：'+e.d+'\n':'')+'老师：'+e.a+`\n（第 ${e.i+1} 步「${e.step}」）`));
+    if(QLOG.length>200){const n=document.createElement('p');n.className='note';n.textContent=`更早的 ${QLOG.length-200} 条没有列在这里，“导出全部”里有。`;l.appendChild(n);}}}
+function nbCall(run){return new Promise(res=>{const id='r'+(++nbSeq);nbWait[id]=(status,text)=>res({status,text});run(id);});}
+async function shareText(text,what){const o=$('logOut');
+  if(NB&&NB.share){NB.share(text.slice(0,180000));o.textContent=`已经把${what}交给系统的分享菜单，选一个地方发过去。`;return;}
+  try{await navigator.clipboard.writeText(text);o.textContent=`${what}已经复制，去别处粘贴就行。`;}
+  catch(e){$('logDump').value=text;$('logDump').hidden=false;o.textContent='这里没法直接复制，内容放在下面的框里了，长按全选再复制。';}}
+$('btnLog').addEventListener('click',()=>{$('logOut').textContent='';$('logDump').hidden=true;renderLog();openSheet('logSheet');});
+$('logExport').addEventListener('click',async()=>{const o=$('logOut');if(!QLOG.length){o.textContent='还没有记录可以导出。';return;}
+  const text='终端小课 · 全部记录（导出于 '+stamp(Date.now())+'）\n\n'+(QARCH.length?'======== 整理好的笔记 ========\n\n'+QARCH.map(x=>`【${stamp(x.from)} 到 ${stamp(x.to)}，${x.n} 条】\n${x.text}`).join('\n\n')+'\n\n':'')+'======== 原始记录 ========\n\n'+QLOG.map(recText).join('\n\n')+'\n';
+  if(NB&&NB.saveText){o.textContent='正在保存……';const name='终端小课记录-'+stamp(Date.now()).replace(/[: ]/g,'-')+'.txt';
+    const r=await nbCall(id=>NB.saveText(id,name,text));
+    if(r.status===200){o.textContent='存好了。文件在手机的 '+r.text+'，用文件管理器能找到。';return;}
+    o.textContent='存成文件没成功（'+String(r.text).slice(0,60)+'），改用分享。';}
+  await shareText(text,'全部记录');});
+const ARCH_ASK='下面是一个零基础学生在「终端小课」里学 Linux 命令时，和老师的问答记录，按时间从旧到新。请把它整理成一份给学生自己看的学习笔记。用中文，分成四段，每段开头写上小标题：一、这段时间学到了哪里、问了哪些事（两三句话概括）；二、反复卡住或容易错的地方（一条一行，说清楚错在哪、正确的理解是什么）；三、值得记住的命令（一条一行：命令，一句话说明它是干什么的）；四、建议回头再练的内容。只根据记录来写，记录里没有的不要补充，拿不准的不写。不要用表情符号。\n\n======== 记录 ========\n\n';
+async function modelOnce(text){
+  if(cfg.mode==='custom'&&cfg.base.trim()&&cfg.key.trim()&&cfg.model.trim())return callCustom(text,undefined,true);
+  if(cfg.mode!=='off'&&sampleFn){const r=await sampleFn(text,{modelTier:'default',cache:false});return r.text;}
+  throw new Error('老师还没接上，没法整理。去设置里选一家服务商，填上密钥，点“连接”，再选一个模型。');}
+let archBusy=false;
+$('logArch').addEventListener('click',async()=>{const o=$('logOut');if(archBusy)return;
+  const done=QARCH.length?QARCH[QARCH.length-1].to:0,todo=QLOG.filter(e=>e.t>done);
+  if(!todo.length){o.textContent=QLOG.length?'所有记录都整理过了，没有新的。':'还没有记录可以整理。';return;}
+  const batch=todo.slice(0,60);archBusy=true;o.textContent=`正在请模型整理 ${batch.length} 条记录，要等一会儿……`;
+  try{const text=await modelOnce(ARCH_ASK+batch.map(recText).join('\n\n'));
+    if(!text||!text.trim())throw new Error('模型回了空的内容。');
+    QARCH.push({t:Date.now(),from:batch[0].t,to:batch[batch.length-1].t,n:batch.length,text:text.trim()});saveArr('arch',QARCH);renderLog();
+    o.textContent=`整理好了 ${batch.length} 条，笔记在下面，原始记录都还在。`+(todo.length>batch.length?`还有 ${todo.length-batch.length} 条没整理，再点一次接着来。`:'');}
+  catch(e){o.textContent='没整理成：'+((e&&e.message)||'模型没有回应')+' 原始记录没有受影响。';}
+  finally{archBusy=false;}});
 /* 一个小窗口：做不能随手撤销的事之前，先问一句 */
 let confirmDone=null;
 function confirmBox(msg,yes){$('confirmMsg').textContent=msg;$('confirmYes').textContent=yes||'确定';$('confirm').hidden=false;
@@ -2061,7 +2136,7 @@ if(window.visualViewport){const vv=window.visualViewport;let first=true;
   const fit=()=>{document.documentElement.style.setProperty('--vh',Math.round(vv.height)+'px');if(!first&&atEnd)toEnd();first=false;};
   vv.addEventListener('resize',fit);fit();}
 /* 安卓的返回键：有弹出来的东西就先关掉它，没有才退出 */
-window.__back=()=>{if(confirmDone){confirmDone(false);return true;}if(ED){edExit();return true;}for(const id of ['sysSheet','settings','drawer','help'])if(!$(id).hidden){$(id).hidden=true;return true;}return false;};
+window.__back=()=>{if(confirmDone){confirmDone(false);return true;}if(ED){edExit();return true;}for(const id of ['sysSheet','logSheet','settings','drawer','help'])if(!$(id).hidden){$(id).hidden=true;return true;}return false;};
 /* ---------- 启动 ---------- */
 function start(saved){const p=saved&&typeof saved.i==='number'?saved:store.get('prog',{i:0,max:0});
   S.max=Math.min(p.max||0,FREE);enter(Math.min(p.i||0,FREE),true);S.live=true;}

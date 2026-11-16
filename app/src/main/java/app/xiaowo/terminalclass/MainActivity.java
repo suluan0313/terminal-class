@@ -1,9 +1,12 @@
 package app.xiaowo.terminalclass;
 
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -74,6 +77,50 @@ public class MainActivity extends Activity {
             send(id, "GET", url, key, null);
         }
 
+        /** 把全部记录存成一个文本文件，放进手机的 Download/终端小课 里。 */
+        @JavascriptInterface
+        public void saveText(final String id, final String name, final String text) {
+            new Thread(() -> {
+                int status = 200;
+                String msg;
+                try {
+                    if (Build.VERSION.SDK_INT < 29) throw new Exception("系统版本太旧，存不了文件");
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                    v.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/终端小课");
+                    Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    if (u == null) throw new Exception("系统没有给出保存位置");
+                    try (OutputStream o = getContentResolver().openOutputStream(u)) {
+                        o.write(text.getBytes(StandardCharsets.UTF_8));
+                    }
+                    msg = "Download/终端小课/" + name;
+                } catch (Exception e) {
+                    status = -1;
+                    msg = e.getClass().getSimpleName() + ": " + e.getMessage();
+                }
+                reply(id, status, msg);
+            }).start();
+        }
+
+        /** 把一段文字交给系统的分享菜单。 */
+        @JavascriptInterface
+        public void share(final String text) {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(Intent.ACTION_SEND);
+                    i.setType("text/plain");
+                    i.putExtra(Intent.EXTRA_TEXT, text);
+                    startActivity(Intent.createChooser(i, "分享到"));
+                } catch (Exception ignored) { }
+            });
+        }
+
+        private void reply(String id, int status, String text) {
+            final String js = "window.__nativeResp&&window.__nativeResp(" + JSONObject.quote(id) + "," + status + "," + JSONObject.quote(text) + ")";
+            runOnUiThread(() -> web.evaluateJavascript(js, null));
+        }
+
         private void send(final String id, final String method, final String url, final String key, final String body) {
             new Thread(() -> {
                 int status = -1;
@@ -103,8 +150,7 @@ public class MainActivity extends Activity {
                 } finally {
                     if (c != null) c.disconnect();
                 }
-                final String js = "window.__nativeResp&&window.__nativeResp(" + JSONObject.quote(id) + "," + status + "," + JSONObject.quote(text) + ")";
-                runOnUiThread(() -> web.evaluateJavascript(js, null));
+                reply(id, status, text);
             }).start();
         }
     }

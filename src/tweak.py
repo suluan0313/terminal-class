@@ -4,7 +4,9 @@ def rep(a,b,n=1):
     assert s.count(a)==n,(a[:70],s.count(a))
     s=s.replace(a,b)
 # ---- 字号可以用两根手指缩放 ----
-rep('''  --fs:clamp(12px,3.46vw,15px);''','''  --fs:calc(clamp(12px,3.46vw,15px)*var(--zoom,1));''')
+# 缩放只作用在终端窗口（和 nano 编辑区）里的字，顶栏和底部按键保持不变
+rep('''#term{flex:1 1 0;min-height:110px;overflow-y:auto;position:relative}''','''#term{flex:1 1 0;min-height:110px;overflow-y:auto;position:relative;font-size:calc(var(--fs)*var(--zoom,1))}''')
+rep('''#edText{flex:1;min-height:0;resize:none;''','''#edText{font-size:calc(var(--fs)*var(--zoom,1));flex:1;min-height:0;resize:none;''')
 rep('''html,body{height:100%;margin:0}''','''html,body{height:100%;margin:0;touch-action:pan-x pan-y}''')
 # ---- 输入行：平时跟在内容后面；内容往上翻走了，它就贴在屏幕底边，不用为了看见它把页面拽回去 ----
 rep('''#line{display:flex;flex-wrap:wrap;align-items:center;column-gap:1ch;padding:0 var(--pad) 40px}''','''#line{display:flex;flex-wrap:wrap;align-items:center;column-gap:1ch;padding:0 var(--pad);position:sticky;bottom:0;background:var(--bg)}
@@ -31,7 +33,7 @@ $('zoomIn').addEventListener('click',()=>setZoom(zoom+0.1,true));
 $('zoomReset').addEventListener('click',()=>setZoom(1,true));
 setZoom(+store.get('zoom',1));''')
 rep('''if(!first)toEnd();first=false;''','''if(!first&&atEnd)toEnd();first=false;''')
-rep('''  <label class="check"><input type="checkbox" id="autoAI">''','''  <div class="field"><label>字号（两根手指在屏幕上捏合、张开也能调）</label>
+rep('''  <label class="check"><input type="checkbox" id="autoAI">''','''  <div class="field"><label>终端里的字号（两根手指在终端上捏合、张开也能调；顶栏和按键不跟着变）</label>
     <div class="row"><button class="ghost" type="button" id="zoomOut">小一点</button><button class="ghost" type="button" id="zoomIn">大一点</button><button class="ghost" type="button" id="zoomReset">恢复默认</button><span id="zoomVal" class="note"></span></div></div>
   <label class="check"><input type="checkbox" id="autoAI">''')
 open(p,'w',encoding='utf8').write(s)
