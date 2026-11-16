@@ -38,6 +38,18 @@ jobs:
           cp "$(find . -name 'JetBrainsMono-SemiBold.woff2' | head -n 1)" "$dest/JetBrainsMono-SemiBold.woff2"
           ls -l "$dest"
 
+      # 真的 Python 引擎（Pyodide）存在仓库的 vendor/pyodide 里，打包时放进安装包，断网也能用
+      - name: 放进 Python 引擎
+        run: |
+          set -e
+          test -f vendor/pyodide/pyodide.asm.wasm
+          mkdir -p app/src/main/assets/pyodide
+          cp vendor/pyodide/pyodide.js vendor/pyodide/pyodide.asm.js vendor/pyodide/pyodide.asm.wasm vendor/pyodide/python_stdlib.zip vendor/pyodide/pyodide-lock.json app/src/main/assets/pyodide/
+          ls -l app/src/main/assets/pyodide
+
+      - name: 写上版本号
+        run: sed -i "s/__VER__/1.${{ github.run_number }}/" app/src/main/assets/index.html
+
       - name: 编译
         run: gradle --no-daemon assembleRelease -PverCode=${{ github.run_number }}
 

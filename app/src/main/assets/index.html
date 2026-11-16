@@ -92,7 +92,7 @@ header button:active{color:var(--hi)}
 /* 很窄的屏幕：顶栏不显示章节名 */
 @media (max-width:345px){#chap{visibility:hidden}}
 /* 横屏或平板：按键排成一行，少占高度 */
-@media (min-width:600px){#keys{grid-template-columns:repeat(10,1fr) 1.4fr}#keys .run{order:1;grid-column:auto;grid-row:auto}}
+@media (min-width:600px){#keys.py{grid-template-columns:repeat(12,1fr) 1.4fr}#keys.py .run{grid-column:auto}#keys{grid-template-columns:repeat(10,1fr) 1.4fr}#keys .run{order:1;grid-column:auto;grid-row:auto}}
 /* 屏幕很矮（横屏手机）：留白再收一点 */
 @media (max-height:420px){header{padding-top:2px;padding-bottom:2px}#term::after{height:16px}}
 
@@ -115,6 +115,15 @@ header button:active{color:var(--hi)}
 #askForm{display:flex;gap:8px}
 #askInput{flex:1;min-width:0}
 #toc{display:flex;flex-direction:column}
+.course>summary{display:flex;align-items:baseline;gap:1ch;padding:11px 0;cursor:pointer;list-style:none;color:var(--hi);border-bottom:1px solid var(--rule);-webkit-tap-highlight-color:transparent}
+.course>summary::-webkit-details-marker{display:none}
+.course>summary::before{content:">";color:var(--ok);flex:none;width:1ch}
+.course[open]>summary::before{content:"v"}
+.course>summary .cn{flex:1}.course>summary .cc{color:var(--dim);font-variant-numeric:tabular-nums}
+.course .chap{margin-left:2ch}
+#out pre{margin:.5em 0 .7em;color:var(--hi);white-space:pre-wrap;word-break:break-all;font:inherit}
+#keys.py{grid-template-columns:repeat(6,1fr) 1.25fr}#keys.py .run{grid-column:7}
+.ed-bar.py{grid-template-columns:1fr 1fr 1fr 1fr}
 .chap{border-bottom:1px solid var(--rule)}
 .chap summary{display:flex;align-items:baseline;gap:1ch;padding:9px 0;cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}
 .chap summary::-webkit-details-marker{display:none}
@@ -212,7 +221,7 @@ select{background:var(--bg);color:var(--fg);border:1px solid #3a3a3a;border-radi
   <div class="ed-top"><span>GNU nano</span><span id="edName"></span></div>
   <textarea id="edText" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" aria-label="文件内容"></textarea>
   <div class="ed-msg" id="edMsg" role="status"></div>
-  <div class="ed-bar"><button type="button" id="edSave">^O 保存</button><button type="button" id="edExit">^X 退出</button></div>
+  <div class="ed-bar" id="edBar"><button type="button" id="edIn" hidden>缩进 →</button><button type="button" id="edOut" hidden>← 减缩进</button><button type="button" id="edSave">^O 保存</button><button type="button" id="edExit">^X 退出</button></div>
 </div>
 
 <div class="sheet" id="help" hidden><div class="box">
@@ -261,6 +270,7 @@ select{background:var(--bg);color:var(--fg);border:1px solid #3a3a3a;border-radi
   <div class="row" id="sysRow"><button class="ghost" type="button" id="btnSys">查看给老师的提示词</button><span id="sysState" class="note"></span></div>
   <div class="row" id="testRow"><button class="ghost" type="button" id="btnTest">试一下内置老师</button><span id="testOut" class="note"></span></div>
   <div class="row"><button class="ghost danger" type="button" id="btnWipe">清空全部进度</button><span id="wipeOut" class="note"></span></div>
+  <p class="note" id="verLine"></p>
 </div></div>
 
 <div class="sheet" id="linkSheet" hidden><div class="box">
@@ -1705,6 +1715,1207 @@ const TR=[
   [/invalid number of lines/,'行数不是有效的数字']];
 function trans(err){return lines(err).filter(l=>!/[\u4e00-\u9fff]/.test(l)).map(l=>{let t=l,hit=false;for(const [re,zh] of TR)if(re.test(t)){t=t.replace(re,zh);hit=true;}
   return hit?t.replace(/: /g,'：'):null;}).filter(Boolean);}
+
+/* ================= Python：把真的 Python 引擎（Pyodide）接到这个终端上 ================= */
+const PY_HELPER=String.raw`
+import sys, io, os, json, codeop, traceback, linecache, builtins, time, random, copy, types, importlib
+
+_real_time = time.time
+_real_sleep = time.sleep
+_real_input = builtins.input
+ROOTS = ('/home/you', '/tmp')
+ME = '<tc>'
+
+class _Need(BaseException): pass
+class _TooMuch(BaseException): pass
+
+class _Out(io.StringIO):
+    def __init__(self):
+        super().__init__()
+        self.n = 0
+    def write(self, s):
+        self.n += len(s)
+        if self.n > 200000: raise _TooMuch()
+        return super().write(s)
+
+class _Run:
+    def __init__(self, inputs, eof, limit):
+        self.out = _Out(); self.inputs = list(inputs); self.eof = eof; self.i = 0; self.vt = 0.0; self.limit = limit
+    def input(self, prompt=''):
+        self.out.write(str(prompt))
+        if self.i < len(self.inputs):
+            s = self.inputs[self.i]; self.i += 1
+            return s
+        if self.eof: raise EOFError('EOF when reading a line')
+        raise _Need()
+    def sleep(self, s):
+        self.vt += float(s)
+    def time(self):
+        return _real_time() + self.vt
+    def tracer(self):
+        t0 = _real_time(); n = [0]; limit = self.limit
+        def tr(frame, ev, arg):
+            n[0] += 1
+            if n[0] % 2000 == 0 and _real_time() - t0 > limit: raise KeyboardInterrupt()
+            return tr
+        return tr
+    def __enter__(self):
+        self.saved = (sys.stdout, sys.stderr, list(sys.argv), list(sys.path), builtins.input, time.sleep, time.time, os.getcwd())
+        sys.stdout = sys.stderr = self.out
+        builtins.input = self.input; time.sleep = self.sleep; time.time = self.time
+        importlib.invalidate_caches(); linecache.clearcache()
+        return self
+    def __exit__(self, *a):
+        sys.settrace(None)
+        sys.stdout, sys.stderr, sys.argv, sys.path[:], builtins.input, time.sleep, time.time, cwd = self.saved
+        try: os.chdir(cwd)
+        except Exception: pass
+        for k, m in list(sys.modules.items()):
+            f = getattr(m, '__file__', None) or ''
+            if f.startswith(ROOTS): del sys.modules[k]
+        return False
+
+def _fmt(e):
+    tb = e.__traceback__
+    while tb is not None and tb.tb_frame.f_code.co_filename == ME: tb = tb.tb_next
+    t = tb
+    while t is not None and t.tb_next is not None:
+        if t.tb_next.tb_frame.f_code.co_filename == ME: t.tb_next = None
+        else: t = t.tb_next
+    e.__traceback__ = tb
+    return ''.join(traceback.format_exception(type(e), e, tb))
+
+def _go(R, code, g, res):
+    """运行一段编译好的代码，把各种结局记到 res 里"""
+    try:
+        sys.settrace(R.tracer())
+        try: exec(code, g)
+        finally: sys.settrace(None)
+    except _Need: res['need'] = True
+    except _TooMuch:
+        res['err'] = '（输出太多了，已经替你停下。多半是循环停不下来。）\n'; res['exc'] = 'TooMuch'; res['code'] = 1
+    except SystemExit as e:
+        res['exit'] = True
+        c = e.code
+        if c is None: res['code'] = 0
+        elif isinstance(c, int): res['code'] = c
+        else: res['err'] = str(c) + '\n'; res['code'] = 1
+    except KeyboardInterrupt as e:
+        res['err'] = _fmt(e) + '（跑了好几秒还没停，像是死循环，已经替你按了 Ctrl+C。）\n'; res['exc'] = 'KeyboardInterrupt'; res['code'] = 130
+    except BaseException as e:
+        res['err'] = _fmt(e); res['exc'] = type(e).__name__; res['code'] = 1
+        res['msg'] = str(e)
+
+_last = {'g': None}
+
+def run_src(src, path, argv, inputs, eof, seed, limit, cwd):
+    res = {'out': '', 'err': '', 'need': False, 'exc': '', 'code': 0, 'exit': False, 'msg': ''}
+    g = {'__name__': '__main__', '__builtins__': builtins}
+    if path[0] == '/': g['__file__'] = path
+    with _Run(json.loads(inputs), eof, limit) as R:
+        try: os.chdir(cwd)
+        except Exception: pass
+        sys.argv = json.loads(argv)
+        sys.path.insert(0, os.path.dirname(path) if path[0] == '/' else '')
+        random.seed(seed)
+        linecache.cache[path] = (len(src), None, src.splitlines(True), path)
+        try:
+            code = compile(src, path, 'exec')
+        except BaseException as e:
+            e.__traceback__ = None
+            res['err'] = _fmt(e); res['exc'] = type(e).__name__; res['code'] = 1; res['msg'] = str(e)
+        else:
+            _go(R, code, g, res)
+        res['out'] = R.out.getvalue()
+    _last['g'] = g
+    return json.dumps(res)
+
+_repl = {'g': None, 'buf': [], 'cur': None}
+
+def repl_open():
+    _repl['g'] = {'__name__': '__main__', '__builtins__': builtins}
+    _repl['buf'] = []; _repl['cur'] = None
+
+def repl_cancel():
+    _repl['buf'] = []; _repl['cur'] = None
+
+def _snap(g):
+    s = {}
+    for k, v in g.items():
+        if k == '__builtins__' or isinstance(v, (types.ModuleType, types.FunctionType, type)): s[k] = v
+        else:
+            try: s[k] = copy.deepcopy(v)
+            except Exception: s[k] = v
+    return s
+
+def repl_push(line, seed, limit, cwd):
+    res = {'out': '', 'err': '', 'need': False, 'more': False, 'exc': '', 'exit': False, 'src': '', 'code': 0, 'msg': ''}
+    cur = _repl['cur']
+    if cur is None:
+        buf = _repl['buf']
+        if not line.strip(): line = ''
+        if not buf and not line: return json.dumps(res)
+        buf.append(line); src = '\n'.join(buf); res['src'] = src
+        try:
+            code = codeop.compile_command(src, '<stdin>', 'single')
+        except (SyntaxError, OverflowError, ValueError) as e:
+            buf.clear(); e.__traceback__ = None; res['err'] = _fmt(e); res['exc'] = type(e).__name__; res['msg'] = str(e); res['code'] = 1
+            return json.dumps(res)
+        if code is None:
+            res['more'] = True
+            return json.dumps(res)
+        buf.clear()
+        cur = _repl['cur'] = {'code': code, 'src': src, 'inputs': [], 'printed': 0, 'seed': seed,
+                              'snap': _snap(_repl['g']) if 'input' in src else None}
+    else:
+        cur['inputs'].append(line)
+    g = _repl['g']; res['src'] = cur['src']
+    if cur['snap'] is not None and cur['inputs']:
+        g.clear(); g.update(_snap(cur['snap']))
+    with _Run(cur['inputs'], False, limit) as R:
+        try: os.chdir(cwd)
+        except Exception: pass
+        sys.argv = ['']; sys.path.insert(0, '')
+        random.seed(cur['seed'])
+        _go(R, cur['code'], g, res)
+        out = R.out.getvalue()
+    res['out'] = out[cur['printed']:]
+    if res['need']: cur['printed'] = len(out)
+    else: _repl['cur'] = None
+    return json.dumps(res)
+
+def quiet(src, cwd):
+    """悄悄在交互环境里运行一段准备用的代码"""
+    with _Run([], True, 5) as R:
+        try: os.chdir(cwd)
+        except Exception: pass
+        try: exec(compile(src, ME + 'setup', 'exec'), _repl['g'])
+        except BaseException as e: return type(e).__name__ + ': ' + str(e)
+    return ''
+
+def peek(expr, where, cwd):
+    g = _repl['g'] if where == 'repl' else _last['g']
+    if g is None: return json.dumps({'ok': False})
+    with _Run([], True, 3) as R:
+        try: os.chdir(cwd)
+        except Exception: pass
+        try:
+            v = eval(compile(expr, ME + 'peek', 'eval'), dict(g))
+            return json.dumps({'ok': True, 'v': v, 't': type(v).__name__, 'out': R.out.getvalue()}, default=repr)
+        except BaseException as e:
+            return json.dumps({'ok': False, 'exc': type(e).__name__})
+`;
+
+const pyEsc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const PY_ROOTS=[HOME,'/tmp'];
+const PY_VER='3.12.7';
+const PY={api:null,m:null,ready:false,limit:4,
+  attach(api){this.api=api;api.globals.set('_tc_src',PY_HELPER);
+    api.runPython("import sys,types\n_m=types.ModuleType('_tc')\nexec(compile(_tc_src,'<tc>','exec'),_m.__dict__)\nsys.modules['_tc']=_m\ndel _m,_tc_src");
+    this.m=api.pyimport('_tc');for(const r of PY_ROOTS)api.FS.mkdirTree(r);this.ready=true;},
+  /* 终端里的文件 -> Python 看得到 */
+  toPy(sh){const FS=this.api.FS;
+    const rm=p=>{for(const n of FS.readdir(p)){if(n==='.'||n==='..')continue;const q=p+'/'+n;if(FS.isDir(FS.lstat(q).mode)){rm(q);FS.rmdir(q);}else FS.unlink(q);}};
+    const wr=(node,p)=>{for(const k of Object.keys(node.c)){const c=node.c[k],q=p+'/'+k;if(c.t==='d'){FS.mkdir(q);wr(c,q);}else FS.writeFile(q,c.s);}};
+    for(const root of PY_ROOTS){rm(root);const n=get(sh.fs,root);if(n&&n.t==='d')wr(n,root);}
+    let cwd=sh.cwd;if(!FS.analyzePath(cwd).exists)FS.mkdirTree(cwd);return cwd;},
+  /* Python 写出来的文件 -> 终端里也看得到 */
+  fromPy(sh){const FS=this.api.FS;
+    const walk=(p,node)=>{const names=FS.readdir(p).filter(n=>n!=='.'&&n!=='..'&&n!=='__pycache__');
+      for(const k of Object.keys(node.c))if(!names.includes(k))delete node.c[k];
+      for(const n of names){const q=p+'/'+n,o=own(node.c,n)?node.c[n]:null;
+        if(FS.isDir(FS.lstat(q).mode)){if(!o||o.t!=='d')node.c[n]=D();walk(q,node.c[n]);}
+        else{let s='';try{s=FS.readFile(q,{encoding:'utf8'});}catch(e){}
+          if(o&&o.t==='f'){if(o.s!==s){o.s=s;delete o.tar;}}else node.c[n]=F(s);}}};
+    for(const root of PY_ROOTS){const n=get(sh.fs,root);if(n&&n.t==='d')walk(root,n);}},
+  seed(){return Math.floor(Math.random()*2147483647);},
+  run(sh,o){const cwd=this.toPy(sh);
+    const res=JSON.parse(this.m.run_src(o.src,o.path,JSON.stringify(o.argv),JSON.stringify(o.inputs||[]),!!o.eof,o.seed,this.limit,cwd));
+    if(!res.need&&!o.dry)this.fromPy(sh);return res;},
+  replOpen(sh){this.m.repl_open();if(sh&&sh.setup)this.quiet(sh,sh.setup);},
+  push(sh,line,seed){const cwd=this.toPy(sh);const res=JSON.parse(this.m.repl_push(line,seed,this.limit,cwd));
+    if(!res.need&&!res.more)this.fromPy(sh);return res;},
+  quiet(sh,src){const cwd=this.toPy(sh);const e=this.m.quiet(src,cwd);this.fromPy(sh);return e;},
+  /* 看一眼某个表达式现在的值；看不了就是 undefined */
+  peek(sh,expr,where){if(!this.ready)return undefined;const cwd=this.toPy(sh);
+    let res;try{res=JSON.parse(this.m.peek(expr,where||'repl',cwd));}catch(e){return undefined;}
+    return res.ok?res.v:undefined;},
+  /* 算这个表达式时会不会出错：出错返回错误种类的名字，不出错返回 '' */
+  exc(sh,expr,where){if(!this.ready)return 'NotReady';const cwd=this.toPy(sh);
+    try{const res=JSON.parse(this.m.peek(expr,where||'repl',cwd));return res.ok?'':(res.exc||'Error');}catch(e){return 'Error';}},
+  typeOf(sh,expr,where){if(!this.ready)return '';const cwd=this.toPy(sh);
+    try{const res=JSON.parse(this.m.peek(expr,where||'repl',cwd));return res.ok?res.t:'';}catch(e){return '';}},
+  /* 悄悄把一个文件跑一遍（不动终端里的文件），拿输出来判题 */
+  dry(sh,abs,inputs){const src=rd(sh,abs);if(src===null||!this.ready)return {out:'',exc:'NoFile',code:1,err:''};
+    return this.run(sh,{src,path:abs,argv:[abs],inputs:inputs||[],eof:true,seed:1,dry:true});},
+};
+
+const pyBanner=()=>`Python ${PY_VER} (main, May 15 2025, 18:47:24) [GCC 13.2.0] on linux\nType "help", "copyright", "credits" or "license" for more information.\n`;
+function pyTail(sh,out){/* 最后没换行的那一截当成输入提示留在光标前面 */const i=out.lastIndexOf('\n');return {body:out.slice(0,i+1),tail:out.slice(i+1)};}
+function pyFile(sh,o,stdin,tty){const piped=stdin!=='';
+  const seed=PY.seed(),inputs=piped?lines(stdin):[];
+  const res=PY.run(sh,{src:o.src,path:o.path,argv:o.argv,inputs,eof:piped||!tty,seed});
+  if(res.need){const t=pyTail(sh,res.out);
+    sh.pyNew={kind:'run',src:o.src,path:o.path,argv:o.argv,inputs:[],printed:res.out.length,seed,acc:res.out,partial:t.tail,wait:true,cmd:o.cmd};
+    return {out:t.body,err:'',code:0};}
+  sh.pyLast={mode:o.mode||'file',path:o.path,argv:o.argv,src:o.src,out:res.out,exc:res.exc,msg:res.msg,ok:res.code===0&&!res.exc,done:true,inputs,code:res.code};
+  return {out:res.out,err:res.err,code:res.code};}
+function pyCmd(sh,a,stdin,tty){
+  if(a[0]==='--version'||a[0]==='-V')return OK(`Python ${PY_VER}\n`);
+  if(a[0]==='--help'||a[0]==='-h')return OK('用法：python3 [文件.py]\n不带文件名：进入交互模式（>>>），敲一句运行一句，exit() 退出\n带文件名：运行这个文件里的程序\n-c "代码"：直接运行引号里的这句代码\n');
+  if(!PY.ready){sh.needPy=true;return OK();}
+  if(!a.length){if(stdin!=='')return pyFile(sh,{src:stdin,path:'<stdin>',argv:[''],mode:'c'},'',false);
+    if(!tty)return E('python3: 交互模式不能接在管道或 > 的前面');
+    sh.pyOpen=true;return OK(pyBanner());}
+  if(a[0]==='-c'){if(a.length<2)return E('Argument expected for the -c option\nusage: python3 [option] ... [-c cmd | -m mod | file | -] [arg] ...',2);
+    return pyFile(sh,{src:a[1]+'\n',path:'<string>',argv:['-c',...a.slice(2)],mode:'c'},stdin,tty);}
+  if(a[0]==='-m')return E(`/usr/bin/python3: No module named ${a[1]||''}\n（这个练习终端里不支持 -m 这种用法。）`);
+  if(a[0][0]==='-'&&a[0]!=='-')return E(`Unknown option: ${a[0]}\nusage: python3 [option] ... [-c cmd | -m mod | file | -] [arg] ...\nTry \`python -h' for more information.`,2);
+  const abs=norm(sh.cwd,a[0]),n=get(sh.fs,abs);
+  if(!n)return E(`python3: can't open file '${abs}': [Errno 2] No such file or directory`,2);
+  if(n.t==='d')return E(`/usr/bin/python3: can't find '__main__' module in '${abs}'`,1);
+  if(!can(sh,n,4))return E(`python3: can't open file '${abs}': [Errno 13] Permission denied`,2);
+  return pyFile(sh,{src:n.s,path:abs,argv:[a[0],...a.slice(1)],cmd:a[0]},stdin,tty);}
+CMDS.python3=pyCmd;CMDS.python=pyCmd;
+const PIPS=[['pip','24.0'],['setuptools','69.5.1'],['wheel','0.43.0']];
+CMDS.pip=CMDS.pip3=(sh,a)=>{
+  if(!a.length||a[0]==='--help'||a[0]==='help')return OK('\nUsage:\n  pip <command> [options]\n\nCommands:\n  install                     Install packages.\n  uninstall                   Uninstall packages.\n  list                        List installed packages.\n  show                        Show information about installed packages.\n\n');
+  if(a[0]==='--version'||a[0]==='-V')return OK(`pip 24.0 from /usr/lib/python3/dist-packages/pip (python 3.12)\n`);
+  if(a[0]==='list')return OK('Package    Version\n---------- -------\n'+PIPS.map(p=>p[0].padEnd(10)+' '+p[1]).join('\n')+'\n');
+  if(a[0]==='install'){const pk=a.slice(1).filter(x=>x[0]!=='-');if(!pk.length)return E('ERROR: You must give at least one requirement to install (see "pip help install")');
+    return E(`ERROR: Could not find a version that satisfies the requirement ${pk[0]} (from versions: none)\nERROR: No matching distribution found for ${pk[0]}\n（这个练习软件是断网也能用的，所以连不上网上的软件仓库，装不了新的包。在真的电脑或 Termux 上，这条命令会把 ${pk[0]} 下载并装好。）`);}
+  if(a[0]==='show'){const p=PIPS.find(x=>x[0]===a[1]);return p?OK(`Name: ${p[0]}\nVersion: ${p[1]}\nLocation: /usr/lib/python3/dist-packages\n`):E(`WARNING: Package(s) not found: ${a[1]||''}`);}
+  if(a[0]==='uninstall')return E(`WARNING: Skipping ${a[1]||''} as it is not installed.`);
+  return E(`ERROR: unknown command "${a[0]}"`);};
+MAN.python3='运行 Python。不带文件名进入交互模式，带文件名就运行那个文件';MAN.python=MAN.python3;MAN.pip='给 Python 装别人写好的包（这个练习软件里装不了，只能看）';MAN.pip3=MAN.pip;
+KNOWN.push('python3','python','pip','pip3');
+for(const k of ['python3','python','pip','pip3'])NEUTRAL.add(k);
+
+const pyR=(sh,line)=>({line,out:'',err:'',code:0,segs:[],cwdBefore:sh.cwd,cwdAfter:sh.cwd,clear:false,notFound:null,syntax:false,blank:false,edit:null});
+/* 所有敲进来的一行都从这里进：平时交给终端，进了 Python 就交给 Python */
+Shell.prototype.feed=function(line){
+  if(this.py)return pyFeed(this,line);
+  this.needPy=false;this.pyLast=null;this.pyOpen=false;this.pyNew=null;
+  const r=this.run(line);
+  if(this.needPy){r.needPy=true;return r;}
+  if(this.pyOpen){this.py={kind:'repl',more:false,wait:false,partial:'',acc:'',indent:''};PY.replOpen(this);r.py={mode:'open'};}
+  else if(this.pyNew){this.py=this.pyNew;r.pending=true;}
+  else if(this.pyLast)r.py=this.pyLast;
+  this.pyNew=null;this.pyLast=null;return r;};
+function pyFeed(sh,line){const st=sh.py,r=pyR(sh,line);
+  if(st.kind==='run'){st.inputs.push(line);
+    const res=PY.run(sh,{src:st.src,path:st.path,argv:st.argv,inputs:st.inputs,seed:st.seed});
+    const fresh=res.out.slice(st.printed);
+    if(res.need){const t=pyTail(sh,fresh);st.printed=res.out.length;st.partial=t.tail;r.out=t.body;r.pending=true;return r;}
+    sh.py=null;r.out=fresh;r.err=res.err;r.code=res.code;r.cwdAfter=sh.cwd;
+    r.py={mode:'file',path:st.path,argv:st.argv,src:st.src,out:res.out,exc:res.exc,msg:res.msg,ok:res.code===0&&!res.exc,done:true,inputs:st.inputs,code:res.code};return r;}
+  /* 交互模式 */
+  const t=line.trim();
+  if(!st.wait&&!st.more){
+    if(!t){r.blank=true;return r;}
+    sh.hist.push(line);
+    if(t==='exit()'||t==='quit()'){sh.py=null;r.py={mode:'repl',exit:true,src:t,out:'',exc:'',ok:true,done:true};return r;}
+    if(t==='exit'||t==='quit'){r.out=`Use ${t}() or Ctrl-D (i.e. EOF) to exit\n`;r.py={mode:'repl',src:t,out:r.out,exc:'',ok:true,done:true,hintExit:true};return r;}
+  }else if(!st.wait)sh.hist.push(line);
+  const first=!st.wait;
+  const res=PY.push(sh,line,PY.seed());
+  if(first&&!res.more)st.acc='';
+  if(res.more){st.more=true;const ind=(line.match(/^[ \t]*/)||[''])[0];st.indent=ind+(/:\s*(#.*)?$/.test(line)?'    ':'');r.pending=true;return r;}
+  st.more=false;st.indent='';
+  if(res.need){const tl=pyTail(sh,res.out);st.wait=true;st.partial=tl.tail;st.acc+=res.out;r.out=tl.body;r.pending=true;return r;}
+  st.wait=false;st.partial='';st.acc+=res.out;r.out=res.out;r.err=res.err;r.code=res.code;
+  r.py={mode:'repl',src:res.src,out:st.acc,exc:res.exc,msg:res.msg,ok:!res.exc,done:true};
+  if(res.exit){sh.py=null;r.py.exit=true;r.err='';}
+  return r;}
+/* 相当于按 Ctrl+C：丢掉没敲完的那几行，或者停掉正在等输入的程序 */
+Shell.prototype.pyCancel=function(){const st=this.py;if(!st)return null;const r=pyR(this,'^C');
+  if(st.kind==='run'){this.py=null;r.err='Traceback (most recent call last):\n  File "'+st.path+'", in <module>\nKeyboardInterrupt\n';r.code=130;r.pending=true;return r;}
+  PY.m.repl_cancel();st.more=false;st.wait=false;st.partial='';st.indent='';r.err='KeyboardInterrupt\n';r.pending=true;return r;};
+/* 进到某一步时把 Python 摆成这一步需要的样子。返回 'opened' / 'closed' / '' */
+Shell.prototype.stage=function(L,fresh){this.setup=L&&L.py==='repl'?(L.setup||''):'';
+  if(!L||L.py!=='repl'){if(this.py){if(PY.ready)PY.m.repl_cancel();this.py=null;return 'closed';}return '';}
+  if(!PY.ready)return '';
+  if(this.py&&this.py.kind==='repl'&&!fresh){PY.m.repl_cancel();Object.assign(this.py,{more:false,wait:false,partial:'',indent:''});if(this.setup)PY.quiet(this,this.setup);return '';}
+  this.py={kind:'repl',more:false,wait:false,partial:'',acc:'',indent:''};PY.replOpen(this);return 'opened';};
+Shell.prototype.ps=function(){const st=this.py;if(!st)return null;if(st.wait)return st.partial||'';return st.more?'...':'>>>';};
+
+/* ---- 判题时用的小工具 ---- */
+const rp=r=>r.py&&r.py.mode==='repl'&&r.py.ok&&r.py.done&&!r.py.exit&&!r.py.hintExit?r.py:null;
+const fp=(r,name)=>r.py&&r.py.mode==='file'&&r.py.ok&&(!name||basename(r.py.path)===name)?r.py:null;
+const pv=(sh,expr)=>PY.peek(sh,expr,'repl');
+const fv=(sh,expr)=>PY.peek(sh,expr,'file');
+const outIs=(p,s)=>p.out.trim()===s;
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const noStr=s=>s.replace(/("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')/g,'""').replace(/#.*/g,'');
+
+/* ---- Python 的纠错 ---- */
+function pyWhy(p,inFile){const m=p.msg||'',c=s=>`<code>${pyEsc(s)}</code>`;let g;
+  switch(p.exc){
+    case 'NameError':g=m.match(/name '(.+?)' is not defined/);
+      return `<code>NameError</code> 是“名字错误”：Python 不认识 ${g?c(g[1]):'这个名字'}。常见的原因有三个：名字打错了（大小写也算）；还没给它赋过值就拿来用；本来想写一段文字，却忘了加引号，Python 就把它当成变量名去找了。`;
+    case 'SyntaxError':
+      if(/invalid character/.test(m)){g=m.match(/invalid character '(.+?)'/);return `<code>SyntaxError: invalid character</code>：代码里混进了 Python 不认的字符${g?' '+c(g[1]):''}，多半是中文输入法下打出来的括号、引号、冒号或逗号。引号里面的文字可以是中文，但<b>引号本身和括号、冒号必须是英文的</b>。切回英文输入法重打那个符号。`;}
+      if(/was never closed/.test(m)){g=m.match(/'(.)' was never closed/);return `<code>SyntaxError</code>：${g?c(g[1]):'括号'} 开了头却没有关上。括号、方括号、花括号都要成对。`;}
+      if(/unterminated string/.test(m))return '<code>SyntaxError: unterminated string literal</code>：字符串的引号没关上。文字前面有一个引号，后面也要有一个一样的引号。';
+      if(/expected ':'/.test(m))return '<code>SyntaxError: expected \':\'</code>：这一行的末尾少了一个英文冒号。<code>if</code>、<code>else</code>、<code>for</code>、<code>while</code>、<code>def</code>、<code>class</code> 这些行，最后都要有一个 <code>:</code>。';
+      if(/Missing parentheses/.test(m))return '<code>print</code> 后面要跟一对括号，要说的东西放在括号里：<code>print("...")</code>。';
+      if(/unmatched/.test(m))return '<code>SyntaxError: unmatched</code>：多了一个右括号，前面没有和它配对的左括号。';
+      if(/cannot assign|Maybe you meant '=='/.test(m))return '<code>SyntaxError</code>：这里把“赋值”和“比较”弄混了。<code>=</code> 是把右边的值存进左边的名字；判断两边是否相等要用两个等号 <code>==</code>。';
+      if(/f-string/.test(m))return '<code>SyntaxError</code>：f-string 里的花括号 <code>{ }</code> 没写对。每个 <code>{</code> 都要有对应的 <code>}</code>，里面放变量名或算式。';
+      return '<code>SyntaxError: invalid syntax</code> 是“语法错误”：这句话不符合 Python 的写法，它读不懂。报错里 <code>^</code> 指的位置是它读不下去的地方，问题一般就在那里或者它前面一点：少了括号、引号、逗号、冒号，或者单词拼错了。';
+    case 'IndentationError':case 'TabError':
+      if(/expected an indented block/.test(m))return '<code>IndentationError: expected an indented block</code>：带冒号的那一行下面，必须有至少一行<b>缩进</b>的代码（前面空 4 格），表示“这些是属于它的”。';
+      if(/unexpected indent/.test(m))return '<code>IndentationError: unexpected indent</code>：这一行前面多了空格。不属于 <code>if</code>、<code>for</code> 这些结构里面的代码，要顶格写，前面一个空格都不能有。';
+      return '<code>IndentationError</code> 是“缩进错误”：同一层的代码，前面的空格数要一模一样。统一用 4 个空格。';
+    case 'TypeError':
+      if(/can only concatenate str/.test(m))return '<code>TypeError</code> 是“类型错误”：文字（字符串）只能和文字相加。想把数字接到文字后面，先用 <code>str(数字)</code> 把它变成文字，或者改用 f-string。';
+      if(/unsupported operand/.test(m))return '<code>TypeError</code>：这两种类型的东西不能这样运算，最常见的是拿数字去加文字。<code>input()</code> 拿到的永远是文字，要算数得先用 <code>int()</code> 转一下。';
+      if(/missing \d+ required positional argument/.test(m))return '<code>TypeError</code>：调用函数时给的参数少了。定义里写了几个参数，调用时就要给几个。';
+      if(/takes \d+ positional arguments? but/.test(m))return '<code>TypeError</code>：调用时给的参数个数和定义的对不上。如果是类里的方法，检查定义时第一个参数是不是写了 <code>self</code>。';
+      if(/not callable/.test(m))return '<code>TypeError: ... is not callable</code>：你在一个不是函数的东西后面加了括号。检查是不是把某个变量起了和函数一样的名字，或者少了一个运算符。';
+      if(/not subscriptable/.test(m))return '<code>TypeError: ... is not subscriptable</code>：这个东西不能用方括号取里面的内容。只有字符串、列表、元组、字典这些才行。';
+      if(/not supported between/.test(m))return '<code>TypeError</code>：这两种类型的东西没法比大小，比如数字和文字。先把它们转成同一种类型。';
+      return '<code>TypeError</code> 是“类型错误”：这个操作用在了不合适的类型上。用 <code>type(...)</code> 可以看一个东西是什么类型。';
+    case 'ValueError':
+      if(/invalid literal for int/.test(m))return '<code>ValueError</code> 是“值错误”：<code>int()</code> 只能转换看起来像整数的文字，比如 <code>"12"</code>；里面有字母、小数点、空着都不行。';
+      return '<code>ValueError</code> 是“值错误”：类型是对的，但这个值本身不合适。';
+    case 'ZeroDivisionError':return '<code>ZeroDivisionError</code>：除数不能是 0。';
+    case 'IndexError':return '<code>IndexError</code> 是“下标错误”：下标超出范围了。下标从 0 开始数，所以有 3 个东西的列表，下标只有 0、1、2。';
+    case 'KeyError':return '<code>KeyError</code> 是“键错误”：字典里没有这个键。检查拼写和引号；不确定有没有的时候，用 <code>.get(键)</code> 取就不会报错。';
+    case 'AttributeError':g=m.match(/'(\w+)' object has no attribute '(\w+)'/);
+      return `<code>AttributeError</code> 是“属性错误”：${g?c(g[1])+' 类型的东西没有 '+c(g[2])+' 这个功能':'这个东西没有点号后面的那个功能'}。检查点号后面的名字有没有拼错，或者这个变量是不是你以为的那种类型。`;
+    case 'ModuleNotFoundError':case 'ImportError':return '<code>ModuleNotFoundError</code>：没有叫这个名字的模块。检查拼写；如果是自己写的模块，文件要和运行的程序放在同一个目录里，而且 <code>import</code> 后面不带 <code>.py</code>。';
+    case 'FileNotFoundError':return '<code>FileNotFoundError</code>：要打开的文件不存在。Python 是从你现在所在的目录找的，检查文件名和所在目录。';
+    case 'UnboundLocalError':return '<code>UnboundLocalError</code>：函数里用到了一个还没赋值的局部变量。函数里只要给某个名字赋过值，它在这个函数里就是局部的。';
+    case 'RecursionError':return '<code>RecursionError</code>：函数自己调自己，一直停不下来。';
+    case 'EOFError':return '<code>EOFError</code>：程序里的 <code>input()</code> 在等人输入，但已经没有内容可读了。';
+    case 'KeyboardInterrupt':return '程序一直在跑、停不下来，被中断了。检查循环的条件：<code>while</code> 后面的条件得有变成假的时候，或者循环里要有 <code>break</code>。';
+    case 'TooMuch':return '输出太多，被停下了。多半是循环停不下来。';
+    case 'AssertionError':return '<code>AssertionError</code>：<code>assert</code> 后面的条件不成立。';
+    default:return `程序出错了，最后一行 <code>${pyEsc(p.exc)}</code> 是错误的种类，冒号后面是具体原因。${inFile?'上面的 <code>line 几</code> 告诉你错在文件的第几行。':''}`;}
+}
+function pyDiag(r,L,sh){const p=r.py,T=(msg,count,simple)=>({msg,simple:!!simple,count:count!==false,custom:false});
+  const cw=()=>{const w=L.wrong?L.wrong(r,sh):null;if(!w)return null;return w[0]==='+'?{msg:w.slice(1),simple:true,count:false,custom:true}:{msg:w,simple:false,count:true,custom:true};};
+  if(!p)return null;
+  if(p.mode==='open')return cw()||(L.py==='repl'?T('进到 Python 了。现在可以做这一步了。',false):T('你进了 Python 的交互模式（<code>&gt;&gt;&gt;</code>）。这一步要在外面的终端里做：先敲 <code>exit()</code> 退出来。',false));
+  if(p.exit)return cw()||(L.py==='repl'?T('你退出了 Python，回到终端了。这一步要在 Python 里做：敲 <code>python3</code> 再进去。',false):T('退出 Python 了，回到了终端。',false));
+  if(p.hintExit)return T('退出要带上一对括号：<code>exit()</code>。',false,true);
+  if(p.exc){const w=cw();if(w)return w;
+    const where=p.mode==='file'?'程序运行到一半出错停下了。':'';return T(where+pyWhy(p,p.mode==='file'),true);}
+  const w=cw();if(w)return w;
+  if(p.mode==='file'&&L.py==='repl')return T('文件运行成功了。不过这一步是在 Python 的交互模式里做的：敲 <code>python3</code> 进去。');
+  if(p.mode==='file'&&L.file&&basename(p.path)!==L.file)return T(`你运行的是 <code>${pyEsc(basename(p.path))}</code>，这一步要运行的是 <code>${pyEsc(L.file)}</code>。`);
+  if(p.mode==='file')return T('程序跑完了，没有报错。不过结果和这一步要的还对不上，对照上面的目标，再检查一下代码。');
+  return T('这句运行了，没有报错。不过和这一步要做的还对不上，再看一眼上面的目标。');}
+const _diag0=diagnose;
+diagnose=function(r,L,sh){
+  if(r.py){const d=pyDiag(r,L,sh);if(d)return d;}
+  if(L.course==='Python'){
+    if(r.edited){const w=L.wrong?L.wrong(r,sh):null;if(w)return w[0]==='+'?{msg:w.slice(1),simple:true,count:false,custom:true}:{msg:w,simple:false,count:true,custom:true};
+      const f=r.segs[0]&&r.segs[0].args[0]||'';return {msg:r.saved?`存好了。现在运行它看看：<code>python3 ${pyEsc(f)}</code>`:'你没有保存就退出了，文件没变。重新打开，改完先点“^O 保存”再退出。',simple:true,count:false};}
+    if(r.notFound&&/^(print|input|len|type|int|str|float|import|from|def|for|while|if|class)\b|^[A-Za-z_]\w*\s*=[^=]|^\d+\s*[-+*\/%]/.test(r.line.trim()))
+      return {msg:L.py==='repl'?'这是一句 Python，但你现在在外面的终端里（看提示符，是 <code>$</code> 结尾）。先敲 <code>python3</code> 进到 <code>&gt;&gt;&gt;</code> 再说这句。':'这是一句 Python，终端听不懂。Python 的代码要写进 <code>.py</code> 文件里，再用 <code>python3 文件名</code> 运行。',simple:true,count:true};
+    if(/[^\x00-\x7f]/.test(r.line)&&!r.syntax&&!r.notFound&&r.code===0){const d=_diag0({...r,line:r.line.replace(/[^\x00-\x7f]/g,'x')},L,sh);return d;}
+  }
+  return _diag0(r,L,sh);};
+TR.push(
+  [/Traceback \(most recent call last\):/,'出错经过（越往下越接近出错的地方）：'],
+  [/^\s*File "(.+)", line (\d+), in (.+)$/,'在 $1 的第 $2 行'],[/^\s*File "(.+)", line (\d+)$/,'在 $1 的第 $2 行'],
+  [/NameError: name '(.+)' is not defined(\. Did you mean: '(.+)'\?)?/,'名字错误：$1 这个名字还没有定义'],
+  [/SyntaxError: invalid character '(.+)' \(U\+\w+\)/,'语法错误：出现了不能用的字符 $1'],
+  [/SyntaxError: '(.)' was never closed/,'语法错误：$1 没有关上'],[/SyntaxError: unterminated string literal.*/,'语法错误：字符串的引号没有关上'],
+  [/SyntaxError: expected ':'/,'语法错误：这里少了一个冒号'],[/SyntaxError: unmatched '(.)'/,'语法错误：多了一个 $1'],
+  [/SyntaxError: Missing parentheses in call to 'print'.*/,'语法错误：print 后面少了括号'],
+  [/SyntaxError: invalid syntax\. Maybe you meant '==' or ':=' instead of '='\?/,'语法错误：这里是不是该用 == 而不是 ='],
+  [/SyntaxError: cannot assign to .*/,'语法错误：等号左边不是一个能存东西的名字'],
+  [/SyntaxError: invalid syntax.*/,'语法错误：这句话不符合 Python 的写法'],[/SyntaxError: (.+)/,'语法错误：$1'],
+  [/IndentationError: expected an indented block.*/,'缩进错误：这里下面该有一段缩进的代码'],[/IndentationError: unexpected indent/,'缩进错误：这一行不该缩进'],
+  [/IndentationError: unindent does not match any outer indentation level/,'缩进错误：缩进的空格数和前面对不上'],[/TabError: .*/,'缩进错误：Tab 和空格混着用了'],
+  [/TypeError: can only concatenate str \(not "(\w+)"\) to str/,'类型错误：字符串只能和字符串相加，不能加 $1'],
+  [/TypeError: unsupported operand type\(s\) for (\S+): '(\w+)' and '(\w+)'/,'类型错误：$2 和 $3 之间不能做 $1 运算'],
+  [/TypeError: (\S+)\(\) missing (\d+) required positional arguments?: (.+)/,'类型错误：调用 $1() 时少给了 $2 个参数：$3'],
+  [/TypeError: (\S+)\(\) takes (\d+) positional arguments? but (\d+) (?:was|were) given/,'类型错误：$1() 只收 $2 个参数，却给了 $3 个'],
+  [/TypeError: '(\w+)' object is not callable/,'类型错误：$1 类型的东西不能当函数调用'],[/TypeError: '(\w+)' object is not subscriptable/,'类型错误：$1 类型的东西不能用方括号取值'],
+  [/TypeError: '(\w+)' object is not iterable/,'类型错误：$1 类型的东西不能拿来循环'],
+  [/TypeError: '(\S+)' not supported between instances of '(\w+)' and '(\w+)'/,'类型错误：$2 和 $3 之间不能用 $1 比较'],
+  [/ValueError: invalid literal for int\(\) with base 10: (.+)/,'值错误：$1 没法转成整数'],[/ValueError: could not convert string to float: (.+)/,'值错误：$1 没法转成小数'],
+  [/ValueError: (.+) is not in list/,'值错误：列表里没有 $1'],
+  [/ZeroDivisionError: .*/,'除零错误：除数不能是 0'],[/IndexError: (\w+) index out of range/,'下标错误：下标超出了范围'],[/IndexError: pop from empty list/,'下标错误：列表已经空了，没东西可取'],
+  [/KeyError: (.+)/,'键错误：字典里没有 $1 这个键'],[/AttributeError: '(\w+)' object has no attribute '(\w+)'.*/,'属性错误：$1 类型的东西没有 $2 这个功能'],
+  [/AttributeError: module '(\w+)' has no attribute '(\w+)'.*/,'属性错误：$1 模块里没有 $2'],
+  [/ModuleNotFoundError: No module named '(.+)'/,'找不到模块：没有叫 $1 的模块'],[/ImportError: cannot import name '(.+)' from '(.+?)'.*/,'导入错误：$2 里没有 $1'],
+  [/FileNotFoundError: \[Errno 2\] No such file or directory: (.+)/,'找不到文件：$1 不存在'],
+  [/UnboundLocalError: .*'(.+)'.*/,'局部变量错误：$1 还没赋值就被用了'],[/RecursionError: .*/,'递归错误：函数自己调自己的层数太多了'],
+  [/EOFError: EOF when reading a line/,'输入结束错误：input() 没读到内容'],[/^KeyboardInterrupt$/,'被中断了（相当于按了 Ctrl+C）'],
+  [/python3: can't open file '(.+)': \[Errno 2\] No such file or directory/,'python3：打不开文件 $1：没有这个文件'],
+  [/Use (\w+)\(\) or Ctrl-D \(i\.e\. EOF\) to exit/,'要退出请敲 $1() 或按 Ctrl-D'],
+  [/ERROR: Could not find a version that satisfies the requirement (\S+).*/,'错误：找不到能装的 $1'],[/ERROR: No matching distribution found for (\S+)/,'错误：没有找到 $1 这个包'],
+  [/(\w+Error): (.+)/,'$1：$2']);
+
+
+/* ================= Python 课程（上）：从第一句到列表 ================= */
+const PD=HOME+'/py';
+const pyPre=files=>sh=>{base(sh,PD);if(files)for(const k of Object.keys(files))if(!isF(sh,PD+'/'+k))put(sh,PD+'/'+k,F(files[k]));};
+const pre_=s=>'<pre>'+pyEsc(s)+'</pre>';
+const RL=o=>Object.assign({course:'Python',py:'repl',pre:pyPre(o.files)},o);
+const FL=o=>Object.assign({course:'Python',py:'file',pre:pyPre(o.files)},o);
+/* 用 nano 写一个文件再运行：sol 的固定三步 */
+const wr=(name,code,...more)=>['nano '+name,{write:[PD+'/'+name,code]},...(more.length?more:['python3 '+name])];
+const kw=(p,re)=>re.test(noStr(p.src));
+const outLines=p=>p.out.split('\n').map(s=>s.trim()).filter(Boolean);
+const dry=(sh,name,inputs)=>PY.dry(sh,PD+'/'+name,inputs);
+const okDry=d=>!d.exc&&d.code===0;
+
+const PYL=[
+/* ---------- 1 认识 Python ---------- */
+FL({ch:'认识 Python',title:'走进 Python',
+ teach:'<p>前面学的是怎么用命令指挥电脑。<b>Python</b> 是另一回事：它是一门<b>编程语言</b>，你用它写下一连串的步骤，电脑照着一步步做。命令是“现成的工具”，Python 是“自己造工具”。</p><p>这个软件里装的是真的 Python，不是模拟的，你在这里写的每一句，放到真电脑上结果一模一样。</p><p>Python 有个很适合新手的玩法叫<b>交互模式</b>：你说一句，它马上做一句、回一句。在终端里敲 <code>python3</code> 就能进去。进去之后提示符会从 <code>$</code> 变成 <code>&gt;&gt;&gt;</code>，意思是“我现在听的是 Python，不是终端命令了”。</p>',
+ goal:'敲 <code>python3</code>，进到 Python 里',sol:['python3'],
+ hints:['就是 python 后面跟一个数字 3，连着写。','全小写，中间没有空格：<code>python3</code>'],
+ check:(r)=>!!r.py&&r.py.mode==='open',
+ pass:'提示符变成 <code>&gt;&gt;&gt;</code> 了，说明现在是 Python 在听你说话。上面那两行英文是它的自我介绍：版本号是 3.12。'}),
+RL({ch:'认识 Python',title:'把它当计算器',
+ teach:'<p>在 <code>&gt;&gt;&gt;</code> 后面写一个算式，回车，Python 立刻把结果告诉你。</p><table><tr><td><code>+</code></td><td>加</td></tr><tr><td><code>-</code></td><td>减</td></tr><tr><td><code>*</code></td><td>乘（键盘上没有 ×，用星号）</td></tr><tr><td><code>/</code></td><td>除（键盘上没有 ÷，用斜杠）</td></tr></table><p>可以连着算，也可以用括号，先乘除后加减的规矩和数学课上一样。符号两边加不加空格都行，加上更好认。</p>',
+ goal:'算一算一天有多少秒：敲 <code>60 * 60 * 24</code>',sol:['60 * 60 * 24'],
+ hints:['一分钟 60 秒，一小时 60 分钟，一天 24 小时，三个数乘起来。乘号是 <code>*</code>。','<code>60 * 60 * 24</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&outIs(p,'86400');},
+ wrong:(r)=>{const p=rp(r);if(p&&/[×xX]/.test(p.src))return '乘号要用星号 <code>*</code>，不是字母 x，也不是 ×。';if(p&&/^\d+$/.test(p.out.trim()))return '算出来了，不过不是一天的秒数。要的是 <code>60 * 60 * 24</code>。';return null;},
+ pass:'86400 秒。只写一个算式不用别的，它就直接把结果显示出来，这是交互模式的方便之处。'}),
+RL({ch:'认识 Python',title:'让它说话：print',
+ teach:'<p>让 Python 在屏幕上显示东西，用 <code>print</code>，意思是“打印”。要显示的内容放在后面的括号里：</p>'+pre_('print("早上好")')+'<p>三个要点：</p><p>1. <code>print</code> 后面紧跟一对<b>括号</b>。</p><p>2. 文字要用<b>引号</b>包起来，告诉 Python “这是一段文字，原样显示就行，别去琢磨它的意思”。</p><p>3. 括号和引号都必须是<b>英文</b>的。引号里面的文字可以是中文，但引号本身不行。手机输入法很容易打成中文的 <code>（）</code> 和 <code>“”</code>，那样 Python 会报错。键盘上方那排按键里有现成的英文括号和引号，直接点。</p>',
+ goal:'让 Python 说一句带“你好”的话，比如 <code>print("你好")</code>',sol:['print("你好")'],
+ hints:['<code>print</code>，括号，括号里是用引号包着的文字。','<code>print("你好")</code>，括号和引号都点键盘上方那排按键来输入。'],
+ check:(r)=>{const p=rp(r);return !!p&&/print\s*\(/.test(p.src)&&p.out.includes('你好');},
+ wrong:(r)=>{const p=r.py;if(p&&p.done&&!p.exc&&/^\s*["'].*你好/.test(p.src))return '直接写一段带引号的文字，它也会显示出来，但那是交互模式顺手给你看的，还带着引号。这一步要用 <code>print(...)</code> 让它正式说出来。';
+   if(p&&p.done&&!p.exc&&/print/.test(p.src))return '说出来了，不过这一步要它说的话里带上“你好”两个字。';return null;},
+ pass:'它照着说了，而且显示出来的文字不带引号：引号只是写给 Python 看的记号，不是内容的一部分。'}),
+RL({ch:'认识 Python',title:'报错不可怕',
+ teach:'<p>写程序，出错是家常便饭，写了十年的人也天天看到报错。报错不是在骂你，是 Python 在告诉你“我在这里卡住了，原因是这个”。</p><p>这一步我们<b>故意</b>犯个错，认识一下报错长什么样。上一步说过文字要加引号，如果不加会怎样？试试看。</p><p>在这个软件里，Python 原本的英文报错下面，会跟一份中文翻译，再往下是讲解。</p>',
+ goal:'故意敲一句错的：<code>print(hello)</code>（hello 不加引号）',sol:['print(hello)'],
+ hints:['照着目标里那句敲，注意 hello 两边不要加引号。','<code>print(hello)</code>'],
+ check:(r)=>!!r.py&&r.py.mode==='repl'&&r.py.exc==='NameError',
+ wrong:(r)=>{const p=r.py;if(p&&p.done&&!p.exc)return '+这句没有出错。这一步是要故意看一次报错：把引号去掉，敲 <code>print(hello)</code>。';if(p&&p.exc&&p.exc!=='NameError')return '+也报错了，不过是另一种错。这一步想看的是不加引号的后果：<code>print(hello)</code>，括号用英文的。';return null;},
+ pass:'这就是报错。看最后一行：<code>NameError</code> 是错误的种类（名字错误），冒号后面是原因：<code>hello</code> 这个名字没有定义。因为没加引号，Python 以为 hello 是某个东西的名字，就去找，结果没找到。以后看报错，<b>先看最后一行</b>，那里写着出了什么事。'}),
+RL({ch:'认识 Python',title:'退出 Python',
+ teach:'<p>想从 Python 回到终端，敲 <code>exit()</code>。exit 是“出口、退出”，后面那对括号不能少：在 Python 里，一个名字后面加括号，意思是“执行它”。</p><p>退出之后提示符会变回 <code>$</code> 结尾的样子。在 Python 里建的东西，退出就都没了，下次进来是全新的。</p><p>顺带一提：在 <code>&gt;&gt;&gt;</code> 里，上下键一样能翻出之前敲过的句子。</p>',
+ goal:'敲 <code>exit()</code> 回到终端',sol:['exit()'],
+ hints:['exit 后面要带一对英文括号。','<code>exit()</code>'],
+ check:(r)=>!!r.py&&!!r.py.exit,
+ pass:'回到终端了。记住这一进一出：<code>python3</code> 进去，<code>exit()</code> 出来。看提示符就知道自己在哪：<code>$</code> 是终端，<code>&gt;&gt;&gt;</code> 是 Python。'}),
+
+/* ---------- 2 变量和数字 ---------- */
+RL({ch:'变量和数字',title:'变量：给东西起个名字',
+ teach:'<p>算出来的结果、要反复用的东西，得找个地方存起来。Python 里用<b>变量</b>来存：给一个值起个名字，以后说这个名字，就等于说这个值。</p>'+pre_('age = 18')+'<p>这里的 <code>=</code> 不是数学里的“等于”，而是<b>“把右边的值，存进左边的名字里”</b>，读的时候从右往左读：把 18 存进 age。这个动作叫<b>赋值</b>。</p><p>赋值之后 Python 什么也不显示，这是正常的，没消息就是好消息。想看里面存了什么，直接敲变量的名字再回车。</p><p>和终端里不一样，Python 的等号两边<b>可以有空格</b>，而且习惯上都加。</p>',
+ goal:'建一个变量 <code>age</code>，把 18 存进去',sol:['age = 18'],
+ hints:['名字写左边，值写右边，中间一个等号。','<code>age = 18</code>'],
+ check:(r,sh)=>!!rp(r)&&pv(sh,'age')===18,
+ wrong:(r,sh)=>{const p=rp(r);if(p&&pv(sh,'age')!==undefined)return 'age 建好了，但里面存的不是 18。再赋一次值就能改掉：<code>age = 18</code>';if(p&&(pv(sh,'Age')!==undefined||pv(sh,'AGE')!==undefined))return 'Python 分大小写，<code>Age</code> 和 <code>age</code> 是两个不同的名字。这一步要的是全小写的 <code>age</code>。';return null;},
+ pass:'存好了。现在敲 <code>age</code> 回车能看到 18，敲 <code>age + 1</code> 能看到 19。'}),
+RL({ch:'变量和数字',title:'用变量来算',setup:'price = 25\ncount = 4',
+ teach:'<p>变量可以直接放进算式，Python 会先把名字换成里面的值再算。</p><p>我已经替你建好了两个变量：<code>price = 25</code>（单价）和 <code>count = 4</code>（数量）。你可以先敲 <code>price</code> 看一眼。</p><p>算出来的结果也可以再存进一个新的变量：</p>'+pre_('total = price * count')+'<p>用变量而不直接写数字的好处是：哪天单价变了，只改一处，后面所有用到 <code>price</code> 的算式自动跟着变。</p>',
+ goal:'算出总价，存进变量 <code>total</code>',sol:['total = price * count'],
+ hints:['等号左边是新变量的名字 total，右边是单价乘数量。','<code>total = price * count</code>'],
+ check:(r,sh)=>!!rp(r)&&pv(sh,'total')===100&&pv(sh,'price')===25,
+ wrong:(r,sh)=>{const p=rp(r);if(p&&outIs(p,'100'))return '+算对了，是 100。不过还没存起来：前面加上 <code>total = </code>，把结果存进变量。';if(p&&pv(sh,'total')!==undefined)return 'total 里现在不是 100。单价 25 乘数量 4：<code>total = price * count</code>';return null;},
+ pass:'total 里现在是 100。敲 <code>total</code> 回车可以看到。'}),
+RL({ch:'变量和数字',title:'变量是可以变的',setup:'score = 60',
+ teach:'<p>变量之所以叫“变”量，是因为里面的值可以换。再赋一次值，旧的就被新的顶掉了。</p><p>更常见的是“在原来的基础上改”：</p>'+pre_('score = score + 10')+'<p>数学老师看到这句会皱眉，但在 Python 里它完全说得通。还是从右往左读：先算右边，取出 score 现在的值加上 10；再把结果存回 score。</p><p>这种写法太常用，所以有个简写：<code>score += 10</code>，意思一模一样。同样还有 <code>-=</code>、<code>*=</code>、<code>/=</code>。</p><p>我已经建好了 <code>score = 60</code>。</p>',
+ goal:'给 <code>score</code> 加上 10',sol:['score += 10'],
+ hints:['把 score 加 10 的结果，再存回 score。','<code>score = score + 10</code>，或者简写 <code>score += 10</code>'],
+ check:(r,sh)=>!!rp(r)&&pv(sh,'score')===70,
+ wrong:(r,sh)=>{const p=rp(r),v=pv(sh,'score');if(p&&outIs(p,'70')&&v===60)return '+你算出了 70，但 score 自己没变，还是 60。要把结果<b>存回去</b>：<code>score = score + 10</code>';if(p&&typeof v==='number'&&v>70)return '+加多了，现在是 '+v+'。先敲 <code>score = 60</code> 改回去，再加一次。';return null;},
+ pass:'score 从 60 变成了 70。'}),
+RL({ch:'变量和数字',title:'除法的三种问法',
+ teach:'<p>除法在 Python 里有三个符号，问的是三件不同的事。拿 17 除以 5 来说：</p><table><tr><td><code>17 / 5</code></td><td>3.4</td><td>普通除法，结果带小数</td></tr><tr><td><code>17 // 5</code></td><td>3</td><td>整除，只要整数部分（每人能分几个）</td></tr><tr><td><code>17 % 5</code></td><td>2</td><td>取余数（分完还剩几个）</td></tr></table><p><code>%</code> 在这里不是百分号，是“取余”。它特别有用：判断一个数是不是偶数，就看它除以 2 的余数是不是 0。</p><p>另外，两个星号 <code>**</code> 是乘方：<code>2 ** 10</code> 就是 2 的 10 次方。</p>',
+ goal:'17 个苹果，每人分 5 个，最后<b>剩下</b>几个？用取余算出来',sol:['17 % 5'],
+ hints:['“剩下几个”问的是余数，用 <code>%</code>。','<code>17 % 5</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&outIs(p,'2')&&/%/.test(p.src);},
+ wrong:(r)=>{const p=rp(r);if(p&&outIs(p,'3.4'))return '<code>/</code> 是普通除法，算出来是 3.4。这一步问的是“剩下几个”，要用取余 <code>%</code>。';if(p&&outIs(p,'3'))return '<code>//</code> 是整除，算出来的是每人分到 3 个。这一步问的是分完<b>剩下</b>几个，用 <code>%</code>。';return null;},
+ pass:'剩 2 个。<code>//</code> 和 <code>%</code> 是一对：一个管“能分几份”，一个管“还剩多少”。'}),
+RL({ch:'变量和数字',title:'整数和小数',
+ teach:'<p>Python 把数字分成两种：</p><table><tr><td><b>整数</b></td><td><code>int</code></td><td>18、-3、0</td></tr><tr><td><b>小数</b></td><td><code>float</code></td><td>3.14、0.5、2.0</td></tr></table><p>每个值都有自己的<b>类型</b>。类型决定了能对它做什么事，这在后面会越来越重要。想知道一个东西是什么类型，用 <code>type()</code> 问：</p>'+pre_('type(18)')+'<p>它会回答 <code>&lt;class \'int\'&gt;</code>，意思是“这是 int 这一类的”。</p><p>注意 <code>/</code> 除法的结果永远是小数，哪怕能整除：<code>6 / 2</code> 得到的是 <code>3.0</code> 而不是 <code>3</code>。</p>',
+ goal:'用 <code>type()</code> 问一问 <code>3.14</code> 是什么类型',sol:['type(3.14)'],
+ hints:['把 3.14 放进 type 后面的括号里。','<code>type(3.14)</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/type\s*\(/.test(p.src)&&/float/.test(p.out);},
+ wrong:(r)=>{const p=rp(r);if(p&&/type\s*\(/.test(p.src)&&/int/.test(p.out))return '这个是整数（int）。这一步要问的是带小数点的 <code>3.14</code>。';return null;},
+ pass:'<code>float</code>，小数。这个词本意是“浮动”，指小数点的位置可以浮动，记成“小数”就行。'}),
+RL({ch:'变量和数字',title:'给变量起个好名字',
+ teach:'<p>变量名不能乱起，有几条硬规矩：</p><p>1. 只能用字母、数字、下划线 <code>_</code>，而且<b>不能用数字开头</b>。<code>name2</code> 可以，<code>2name</code> 不行。</p><p>2. 中间不能有空格。想写两个词，用下划线连起来：<code>my_age</code>。</p><p>3. 分大小写。<code>age</code> 和 <code>Age</code> 是两个变量。</p><p>4. 不能用 Python 自己要用的词，比如 <code>if</code>、<code>for</code>、<code>print</code>。</p><p>还有一条不是规矩但更重要：<b>名字要让人看得懂</b>。<code>a = 18</code> 能运行，但三天后你自己都不记得 a 是什么；<code>my_age = 18</code> 一眼就明白。Python 的习惯是全用小写，词和词之间用下划线。</p>',
+ goal:'建一个变量 <code>my_age</code>，存一个你喜欢的数字',sol:['my_age = 20'],
+ hints:['两个词之间是下划线，不是空格也不是减号。','<code>my_age = 20</code>'],
+ check:(r,sh)=>!!rp(r)&&typeof pv(sh,'my_age')==='number',
+ wrong:(r,sh)=>{const p=rp(r);if(p&&pv(sh,'my_age')!==undefined)return '<code>my_age</code> 建好了，不过里面存的不是数字。数字不用加引号，直接写。';return null;},
+ pass:'这种“小写加下划线”的起名方式，是 Python 圈子里通用的习惯，以后看别人的代码到处都是。'}),
+
+/* ---------- 3 字符串 ---------- */
+RL({ch:'文字：字符串',title:'字符串：用引号包起来的文字',
+ teach:'<p>除了数字，程序里最常打交道的就是文字。在 Python 里，一段文字叫<b>字符串</b>（英文 string，类型名缩写成 <code>str</code>），意思是“一串字符”。</p><p>字符串必须用引号包起来。单引号、双引号都行，效果一样，只要前后用的是同一种：</p>'+pre_('"小窝"\n\'小窝\'')+'<p>为什么非要引号？因为不加引号的词，Python 会当成变量名或命令。<code>name</code> 是一个变量，<code>"name"</code> 才是 n-a-m-e 这四个字母。</p><p>数字加了引号也会变成文字：<code>18</code> 是数字，能算；<code>"18"</code> 是文字，只是长得像数字。</p>',
+ goal:'建一个变量 <code>name</code>，把你的名字（或者随便一个名字）存进去',sol:['name = "小窝"'],
+ hints:['等号右边的名字要用英文引号包起来。','<code>name = "小窝"</code>'],
+ check:(r,sh)=>{const v=pv(sh,'name');return !!rp(r)&&typeof v==='string'&&v.length>0;},
+ wrong:(r,sh)=>{const p=rp(r);if(p&&typeof pv(sh,'name')==='number')return 'name 里存进去的是数字。名字是文字，要用引号包起来。';return null;},
+ pass:'现在敲 <code>name</code> 回车，会看到带引号的名字；敲 <code>print(name)</code>，看到的是不带引号的。前者是给写程序的人看的（告诉你“这是个字符串”），后者是给用程序的人看的。'}),
+RL({ch:'文字：字符串',title:'把文字接起来',setup:'name = "小窝"',
+ teach:'<p>加号用在数字上是相加，用在字符串上是<b>首尾相接</b>：</p>'+pre_('"早上" + "好"')+'<p>得到 <code>\'早上好\'</code>。变量里存的是字符串的话，也能这样接。</p><p>要小心的是：<b>文字只能和文字接</b>。<code>"我今年" + 18</code> 会报错，因为一边是文字一边是数字，Python 不知道你是想接起来还是想算数。</p><p>我已经建好了 <code>name = "小窝"</code>。</p>',
+ goal:'把 <code>"你好，"</code> 和 <code>name</code> 接起来，存进变量 <code>greeting</code>',sol:['greeting = "你好，" + name'],
+ hints:['等号左边是 greeting，右边是一段带引号的文字，加上 name。name 是变量，不加引号。','<code>greeting = "你好，" + name</code>'],
+ check:(r,sh)=>{const g=pv(sh,'greeting'),n=pv(sh,'name');return !!rp(r)&&typeof g==='string'&&typeof n==='string'&&g.endsWith(n)&&g.length>n.length&&g.includes('你好');},
+ wrong:(r,sh)=>{const g=pv(sh,'greeting');if(rp(r)&&typeof g==='string'&&/name$/.test(g))return '你给 name 也加了引号，它就成了 n-a-m-e 这四个字母，而不是变量里存的名字。把 name 两边的引号去掉。';if(rp(r)&&typeof g==='string')return 'greeting 建好了，但内容不对。要的是 <code>"你好，"</code> 后面接上 name 里的名字。';return null;},
+ pass:'敲 <code>print(greeting)</code> 看看成果。'}),
+RL({ch:'文字：字符串',title:'往文字里填空：f-string',setup:'name = "小窝"\nage = 18',
+ teach:'<p>用加号拼长句子很累，数字还得先转成文字。Python 有个更顺手的办法，叫 <b>f-string</b>：在引号前面加一个字母 <code>f</code>，然后在文字里用花括号 <code>{ }</code> 挖空，空里写变量名：</p>'+pre_('f"我叫{name}"')+'<p>运行时，Python 会把 <code>{name}</code> 换成变量里的值。数字也能直接填，不用转换；花括号里甚至可以写算式，比如 <code>{age + 1}</code>。</p><p>我已经建好了 <code>name = "小窝"</code> 和 <code>age = 18</code>。花括号在手机键盘的符号页里，要英文的。</p>',
+ goal:'用 f-string 做出一句同时带着 name 和 age 的话，比如 <code>f"{name}今年{age}岁"</code>',sol:['f"{name}今年{age}岁"'],
+ hints:['引号前面一个 f，句子里要出现 <code>{name}</code> 和 <code>{age}</code>。','<code>f"{name}今年{age}岁"</code>'],
+ check:(r,sh)=>{const p=rp(r);return !!p&&/\bf["']/.test(p.src)&&/\{[^}]*name[^}]*\}/.test(p.src)&&/\{[^}]*age[^}]*\}/.test(p.src)&&p.out.includes(String(pv(sh,'name')))&&p.out.includes(String(pv(sh,'age')));},
+ wrong:(r)=>{const p=rp(r);if(p&&/\{name\}/.test(p.out))return '花括号被原样显示出来了，说明引号前面少了那个 <code>f</code>。没有 f，它就是一段普通文字。';if(p&&/\bf["']/.test(p.src))return '是 f-string 了，不过这一步要句子里同时用上 <code>{name}</code> 和 <code>{age}</code> 两个空。';return null;},
+ pass:'以后要把变量塞进一句话里，首选 f-string。配合 print 用就是 <code>print(f"...")</code>。'}),
+RL({ch:'文字：字符串',title:'数一数、取一个',setup:'word = "python"',
+ teach:'<p>字符串是“一串”字符，所以可以数它有多长，也可以单独取出其中一个。</p><p><code>len()</code> 数长度（length 的缩写）：<code>len("python")</code> 是 6。</p><p>取其中一个字符，在后面加方括号，里面写<b>位置编号</b>（叫<b>下标</b>）：</p>'+pre_('word[0]')+'<p>这里有个所有新手都会栽的坑：<b>下标从 0 开始数</b>，不是从 1。第一个字符是 <code>[0]</code>，第二个是 <code>[1]</code>。所以长度是 6 的字符串，最后一个字符的下标是 5。</p><table><tr><td>字符</td><td>p</td><td>y</td><td>t</td><td>h</td><td>o</td><td>n</td></tr><tr><td>下标</td><td>0</td><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td></tr></table><p>我已经建好了 <code>word = "python"</code>。</p>',
+ goal:'取出 <code>word</code> 的<b>第一个</b>字母',sol:['word[0]'],
+ hints:['第一个字符的下标是 0，不是 1。','<code>word[0]</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/\[/.test(p.src)&&outIs(p,"'p'");},
+ wrong:(r)=>{const p=rp(r);if(p&&outIs(p,"'y'"))return '<code>[1]</code> 取到的是第二个字母 y。下标从 0 开始数，第一个是 <code>[0]</code>。';return null;},
+ pass:'从 0 开始数这件事一开始很别扭，用多了就习惯了。几乎所有编程语言都这样。'}),
+RL({ch:'文字：字符串',title:'切一段下来',setup:'word = "python"',
+ teach:'<p>方括号里写两个下标，中间用冒号隔开，就能<b>切</b>出一段：</p>'+pre_('word[0:3]')+'<p>意思是“从下标 0 开始，到下标 3 <b>之前</b>为止”。注意是“之前”：包含开头，<b>不包含结尾</b>。所以 <code>[0:3]</code> 取的是下标 0、1、2 这三个字符。</p><p>这个“含头不含尾”的规矩在 Python 里到处都是，后面还会反复遇到。好处是：<code>[0:3]</code> 正好取 3 个，结尾减开头就是个数。</p><p>开头或结尾可以省略：<code>word[:3]</code> 是从头取到 3 之前，<code>word[3:]</code> 是从 3 取到最后。</p>',
+ goal:'从 <code>word</code> 里切出前三个字母',sol:['word[0:3]'],
+ hints:['从下标 0 开始，到下标 3 之前。','<code>word[0:3]</code>，或者 <code>word[:3]</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/\[.*:.*\]/.test(p.src)&&outIs(p,"'pyt'");},
+ wrong:(r)=>{const p=rp(r);if(p&&outIs(p,"'py'"))return '只切到了 2 个。结尾的下标是不包含的，想要 3 个字母，结尾得写 3。';if(p&&outIs(p,"'pyth'"))return '多了一个。结尾写 3 就够了：从 0 到 3 之前，正好 3 个。';return null;},
+ pass:'<code>\'pyt\'</code>。word 本身没有变，切片是照着切出一份新的。'}),
+RL({ch:'文字：字符串',title:'字符串自带的本事',setup:'word = "python"',
+ teach:'<p>每个字符串都自带一批现成的功能，用法是在后面加一个<b>点</b>，再写功能的名字和一对括号：</p>'+pre_('word.upper()')+'<p>这种“长在某个东西身上的功能”叫<b>方法</b>。常用的几个：</p><table><tr><td><code>.upper()</code></td><td>全变大写</td></tr><tr><td><code>.lower()</code></td><td>全变小写</td></tr><tr><td><code>.strip()</code></td><td>去掉两头的空格和换行</td></tr><tr><td><code>.replace("a", "b")</code></td><td>把里面的 a 都换成 b</td></tr><tr><td><code>.split(",")</code></td><td>按逗号切开</td></tr></table><p>这些方法都不会改动原来的字符串，而是给你一份新的。</p>',
+ goal:'把 <code>word</code> 变成全大写',sol:['word.upper()'],
+ hints:['变量名，一个点，upper，再加一对括号。','<code>word.upper()</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/\.upper\s*\(\s*\)/.test(p.src)&&p.out.includes('PYTHON');},
+ wrong:(r)=>{const p=rp(r);if(p&&/\.upper\s*$/.test(p.src.trim()))return '少了最后那对括号。不加括号只是“提到”这个功能，加了括号才是“执行”它。';return null;},
+ pass:'再敲一下 <code>word</code> 看看：它还是小写的。想留住大写的结果，得存起来，比如 <code>big = word.upper()</code>。'}),
+RL({ch:'文字：字符串',title:'文字和数字互相转换',
+ teach:'<p>前面说过 <code>"12"</code> 是文字，不能算数。可是很多时候拿到手的数字就是文字的样子（比如用户打字输入的）。这时要先<b>转换类型</b>：</p><table><tr><td><code>int("12")</code></td><td>文字变整数</td></tr><tr><td><code>float("3.5")</code></td><td>文字变小数</td></tr><tr><td><code>str(12)</code></td><td>数字变文字</td></tr></table><p>这三个名字就是三种类型的名字，拿来当“转换器”用。</p><p>对比一下：<code>"12" + "3"</code> 是文字相接，得到 <code>\'123\'</code>；<code>int("12") + 3</code> 是数字相加，得到 <code>15</code>。</p>',
+ goal:'把文字 <code>"12"</code> 转成数字，再加上 3',sol:['int("12") + 3'],
+ hints:['用 <code>int( )</code> 把 "12" 包起来，后面再加 3。','<code>int("12") + 3</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/int\s*\(/.test(p.src)&&outIs(p,'15');},
+ wrong:(r)=>{const p=rp(r);if(p&&outIs(p,"'123'"))return '得到的是 <code>\'123\'</code>：两段文字接在了一起，没有算数。把 "12" 用 <code>int()</code> 转成数字，3 不加引号。';if(p&&outIs(p,'15'))return '结果是对的，不过这一步要练的是转换：从带引号的 <code>"12"</code> 出发，用 <code>int()</code> 转。';return null;},
+ pass:'15。记住这个套路，下一章接收用户输入时马上要用。'}),
+
+/* ---------- 4 写成文件 ---------- */
+FL({ch:'把程序写进文件',title:'第一个程序文件',file:'hello.py',
+ teach:'<p>交互模式适合试东西，但一退出就什么都没了。真正的程序是写在<b>文件</b>里的：把一句句代码存成文件，想运行多少次都行。</p><p>Python 程序文件的名字以 <code>.py</code> 结尾。运行它的办法，是在<b>终端</b>里敲 <code>python3</code> 加文件名：</p>'+pre_('python3 hello.py')+'<p>Python 会从文件第一行开始，一行一行往下执行，到最后一行就结束。</p><p>写文件用之前学过的 <code>nano</code>。我已经把你送回终端，并且带到了 <code>~/py</code> 这个目录，Python 课的文件都放这里。</p><p>在文件里，光写一个算式或变量名是<b>不会</b>显示结果的，那是交互模式才有的优待。想看到东西，必须用 <code>print</code>。</p>',
+ goal:'用 <code>nano hello.py</code> 新建文件，里面写一句 <code>print("你好，世界")</code>，保存退出，再用 <code>python3 hello.py</code> 运行',
+ sol:wr('hello.py','print("你好，世界")\n'),solText:'<code>nano hello.py</code>，写入 <code>print("你好，世界")</code>，保存退出，再 <code>python3 hello.py</code>',
+ hints:['分两件事：先 <code>nano hello.py</code> 写内容并保存，再 <code>python3 hello.py</code> 运行。','文件里就一行：<code>print("你好，世界")</code>。点“^O 保存”，再点“^X 退出”，然后敲 <code>python3 hello.py</code>'],
+ check:(r)=>{const p=fp(r,'hello.py');return !!p&&kw(p,/print\s*\(/)&&p.out.trim().length>0;},
+ wrong:(r)=>{const p=fp(r,'hello.py');if(p&&!p.out.trim())return '程序运行了，但什么都没显示。文件里是不是没有 <code>print</code>？在文件里，想看到东西必须用 print。';return null;},
+ pass:'你写出了第一个 Python 程序。“你好，世界”（Hello, World）是全世界程序员学每门语言时写的第一个程序，算是个传统。'}),
+FL({ch:'把程序写进文件',title:'注释：写给人看的话',file:'hello.py',files:{'hello.py':'print("你好，世界")\n'},
+ teach:'<p>代码是写给电脑执行的，但也是写给人看的，包括三个月后的你自己。想在代码里留几句说明，用<b>注释</b>。</p><p>以 <code>#</code> 开头的内容就是注释，从 <code>#</code> 到这一行结尾，Python 会完全无视：</p>'+pre_('# 这个程序用来打招呼\nprint("你好")  # 也可以写在一行代码的后面')+'<p>注释还有个实用的用法：想临时不让某一行执行，又舍不得删，就在它前面加个 <code>#</code>。</p><p>提醒一句：在这个软件的命令行里，一行开头的 <code>#</code> 是用来问老师的。写在<b>文件里</b>的 <code>#</code> 才是 Python 的注释，互不影响。</p>',
+ goal:'打开 <code>hello.py</code>，在最上面加一行注释（内容随你写），保存后再运行一次',
+ sol:wr('hello.py','# 我的第一个程序\nprint("你好，世界")\n'),solText:'<code>nano hello.py</code>，在第一行加 <code># 我的第一个程序</code>，保存退出，再 <code>python3 hello.py</code>',
+ hints:['注释是以 <code>#</code> 开头的一行。加在文件最上面，原来的 print 留着。','第一行写 <code># 我的第一个程序</code>，第二行还是原来的 print，保存后 <code>python3 hello.py</code>'],
+ check:(r)=>{const p=fp(r,'hello.py');return !!p&&/^\s*#\s*\S/m.test(p.src)&&p.out.trim().length>0;},
+ wrong:(r)=>{const p=fp(r,'hello.py');if(p&&!/^\s*#/m.test(p.src))return '文件里还没有注释。用 nano 打开它，加一行以 <code>#</code> 开头的话。';if(p&&!p.out.trim())return '注释有了，但原来那句 print 好像不见了，或者也被 <code>#</code> 挡住了。保留一句能执行的 print。';return null;},
+ pass:'运行结果和之前一样，注释那行就像不存在。它只留在文件里给人看。'}),
+FL({ch:'把程序写进文件',title:'让程序问你问题：input',file:'ask.py',
+ teach:'<p>到现在为止，程序每次运行都一个样。想让它根据用的人做不同的事，就得能<b>接收输入</b>。</p><p><code>input()</code> 会让程序停下来，等人打字。打完按回车，打的内容就成了它的结果，通常马上存进变量：</p>'+pre_('name = input("你叫什么名字？")\nprint(f"你好，{name}")')+'<p>括号里的文字是<b>提示语</b>，会先显示出来，告诉用的人该输入什么。</p><p>运行这个程序时，它会停在提示语后面等你。这时你打的字不是命令，是在<b>回答程序的问题</b>。</p>',
+ goal:'新建 <code>ask.py</code>，写上面那两行，运行它，并回答它的问题',
+ sol:wr('ask.py','name = input("你叫什么名字？")\nprint(f"你好，{name}")\n','python3 ask.py','小窝'),solText:'<code>nano ask.py</code> 写入那两行，保存退出，<code>python3 ask.py</code>，然后输入一个名字回车',
+ hints:['文件里两行：第一行用 input 问名字并存进 name，第二行用 print 打招呼。','<code>name = input("你叫什么名字？")</code> 和 <code>print(f"你好，{name}")</code>。运行后记得在提示语后面打个名字再回车。'],
+ check:(r)=>{const p=fp(r,'ask.py');return !!p&&kw(p,/input\s*\(/)&&p.inputs.length>=1&&p.inputs[0].length>0&&p.out.split('\n').some(l=>l.includes(p.inputs[0])&&l.length>p.inputs[0].length);},
+ wrong:(r)=>{const p=fp(r,'ask.py');if(p&&!kw(p,/input\s*\(/))return '程序里还没有用到 <code>input()</code>。';if(p&&p.inputs.length&&!p.inputs[0])return '+程序问你的时候，你直接按了回车，什么都没输入。再运行一次，这次打个名字。';if(p)return '程序问到名字了，但后面没有把它用 print 说出来。第二行要用到 name 这个变量。';return null;},
+ pass:'这是你写的第一个“有来有回”的程序：它问，你答，它再根据你的回答做事。'}),
+FL({ch:'把程序写进文件',title:'input 拿到的永远是文字',file:'age.py',
+ teach:'<p>有个坑必须提前告诉你：<b><code>input()</code> 拿到的东西永远是文字</b>，哪怕用户打的是数字。打 <code>18</code>，拿到的是 <code>"18"</code>。</p><p>所以这样写会报错：</p>'+pre_('age = input("你几岁？")\nprint(age + 1)')+'<p>文字加数字，Python 不干。解决办法就是上一章学的转换，把 input 整个用 <code>int()</code> 包起来：</p>'+pre_('age = int(input("你几岁？"))\nprint(f"明年你就{age + 1}岁了")')+'<p>括号套括号，从里往外读：先 input 拿到文字，再 int 转成数字，最后存进 age。数一数，右边要有两个右括号。</p>',
+ goal:'新建 <code>age.py</code>：问年龄，然后说出明年几岁。运行并回答',
+ sol:wr('age.py','age = int(input("你几岁？"))\nprint(f"明年你就{age + 1}岁了")\n','python3 age.py','18'),solText:'<code>nano age.py</code> 写入上面第二段的两行，保存退出，<code>python3 age.py</code>，输入一个数字',
+ hints:['关键是第一行：<code>int( input( ... ) )</code>，把输入转成数字。','<code>age = int(input("你几岁？"))</code> 和 <code>print(f"明年你就{age + 1}岁了")</code>'],
+ check:(r,sh)=>{const p=fp(r,'age.py');if(!p||!kw(p,/input\s*\(/))return false;const a=dry(sh,'age.py',['20']),b=dry(sh,'age.py',['7']);return okDry(a)&&okDry(b)&&a.out.includes('21')&&b.out.includes('8');},
+ wrong:(r,sh)=>{const p=r.py;if(p&&p.mode==='file'&&p.exc==='TypeError')return '报的是类型错误：input 拿到的是文字，文字不能加 1。把 <code>input(...)</code> 整个用 <code>int( )</code> 包起来。';
+   if(p&&p.mode==='file'&&p.exc==='ValueError')return '+程序没写错，是你回答的不是整数，<code>int()</code> 转不了。再运行一次，回答一个数字，比如 18。';
+   if(fp(r,'age.py')){const a=dry(sh,'age.py',['20']);if(okDry(a)&&a.out.includes('201'))return '结果像是把 1 接在了年龄后面，而不是加 1。说明年龄还是文字。用 <code>int()</code> 把输入转成数字再加。';return '程序跑通了，但算出来的不是“年龄加 1”。回答 20 的话，它应该说出 21。';}return null;},
+ pass:'<code>int(input(...))</code> 这个组合几乎每个要输入数字的程序都会用到。'}),
+
+/* ---------- 5 判断 ---------- */
+RL({ch:'让程序做判断',title:'比大小',
+ teach:'<p>程序要能“看情况办事”，第一步是会<b>判断</b>。在 Python 里问一个“是不是”的问题，它会回答 <code>True</code>（真，是的）或 <code>False</code>（假，不是）。这两个词首字母必须大写。</p><table><tr><td><code>&gt;</code></td><td>大于</td></tr><tr><td><code>&lt;</code></td><td>小于</td></tr><tr><td><code>&gt;=</code></td><td>大于或等于</td></tr><tr><td><code>&lt;=</code></td><td>小于或等于</td></tr></table>'+pre_('3 > 5')+'<p>这句是在问“3 大于 5 吗”，Python 回答 <code>False</code>。</p><p>我已经帮你回到了 Python 里。</p>',
+ goal:'问问 Python：10 是不是大于 7',sol:['10 > 7'],
+ hints:['大于号是 <code>&gt;</code>，在符号键盘里。','<code>10 &gt; 7</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&outIs(p,'True')&&/[<>]/.test(p.src)&&/\b10\b/.test(p.src)&&/\b7\b/.test(p.src);},
+ wrong:(r)=>{const p=rp(r);if(p&&outIs(p,'False'))return '它回答 False，说明你问的这句不成立。这一步要问的是“10 大于 7 吗”：<code>10 &gt; 7</code>';return null;},
+ pass:'<code>True</code>。True 和 False 是一种专门的类型，叫布尔值（bool），只有这两个值。'}),
+RL({ch:'让程序做判断',title:'两个等号才是“等于”',setup:'pw = "abc123"',
+ teach:'<p>一个等号 <code>=</code> 已经被“赋值”占用了，所以问“相等吗”要用<b>两个等号</b> <code>==</code>：</p><table><tr><td><code>=</code></td><td>赋值：把右边存进左边</td></tr><tr><td><code>==</code></td><td>比较：两边相等吗</td></tr><tr><td><code>!=</code></td><td>比较：两边不相等吗</td></tr></table><p>把这两个弄混，是新手最常见的错误之一。</p><p>文字也能比较，要一模一样才算相等，大小写不同也不行。</p><p>我已经建好了一个变量 <code>pw</code>，里面存着密码 <code>"abc123"</code>。</p>',
+ goal:'问问 Python：<code>pw</code> 是不是等于 <code>"abc123"</code>',sol:['pw == "abc123"'],
+ hints:['用两个等号。右边的密码是文字，要加引号。','<code>pw == "abc123"</code>'],
+ check:(r,sh)=>{const p=rp(r);return !!p&&outIs(p,'True')&&/==/.test(p.src)&&/\bpw\b/.test(p.src)&&pv(sh,'pw')==='abc123';},
+ wrong:(r,sh)=>{const p=rp(r);if(p&&!p.out.trim()&&/\bpw\s*=[^=]/.test(p.src))return '你用了一个等号，那是赋值：把 pw 的内容改掉了，而不是在问问题。'+(pv(sh,'pw')!=='abc123'?'先敲 <code>pw = "abc123"</code> 改回来，':'')+'然后用两个等号问：<code>pw == "abc123"</code>';if(p&&outIs(p,'False'))return '回答是 False，两边不相等。检查右边的文字是不是和 <code>"abc123"</code> 一模一样，有没有加引号。';return null;},
+ pass:'<code>True</code>。检查密码、检查用户选了哪个选项，靠的都是 <code>==</code>。'}),
+FL({ch:'让程序做判断',title:'if：如果……就……',file:'hot.py',
+ teach:'<p>有了判断，就能让程序“看情况办事”了。用的是 <code>if</code>（如果）：</p>'+pre_('temp = 35\nif temp > 30:\n    print("好热")')+'<p>意思是：如果 temp 大于 30，就执行下面缩进的那一行；不成立就跳过。</p><p>这里有两个 Python 特有的规矩，一定要记牢：</p><p>1. <code>if</code> 那一行的末尾要有一个<b>英文冒号</b> <code>:</code>。</p><p>2. “属于 if 管的”那些行，前面要空 <b>4 个空格</b>，这叫<b>缩进</b>。Python 就是靠缩进来分辨“哪些代码归谁管”的。缩进不是为了好看，少了多了都会出错。</p><p>在 nano 里写 <code>.py</code> 文件时，带冒号的那一行按回车，下一行会自动缩进好；下面还有“缩进”和“减缩进”两个按键可以调。</p>',
+ goal:'新建 <code>hot.py</code>，写入上面那三行，然后运行',
+ sol:wr('hot.py','temp = 35\nif temp > 30:\n    print("好热")\n'),solText:'<code>nano hot.py</code> 写入那三行（第三行前面 4 个空格），保存退出，<code>python3 hot.py</code>',
+ hints:['三行：定变量，if 加条件加冒号，缩进的 print。','<code>temp = 35</code>；<code>if temp &gt; 30:</code>；再一行缩进 4 格的 <code>print("好热")</code>'],
+ check:(r)=>{const p=fp(r,'hot.py');return !!p&&kw(p,/^\s*if\b.+:/m)&&p.out.trim().length>0;},
+ wrong:(r)=>{const p=fp(r,'hot.py');if(p&&!kw(p,/\bif\b/))return '程序里还没有 <code>if</code>。';if(p&&!p.out.trim())return '程序跑完了但什么都没说，说明 if 的条件不成立，下面那行被跳过了。检查 temp 的值和条件：35 大于 30 才会说话。';return null;},
+ pass:'条件成立，所以它说话了。你可以再打开文件把 35 改成 20 运行试试：它会一声不吭，因为条件不成立，那行被跳过了。'}),
+FL({ch:'让程序做判断',title:'else：不然就……',file:'even.py',
+ teach:'<p>“如果……就……”后面经常跟着“<b>不然</b>就……”。Python 里用 <code>else</code>：</p>'+pre_('num = int(input("输入一个整数："))\nif num % 2 == 0:\n    print("偶数")\nelse:\n    print("奇数")')+'<p>条件成立走 if 下面那段，不成立走 else 下面那段，两段<b>必定执行其中一段</b>，也只执行一段。</p><p>注意三点：<code>else</code> 要和 <code>if</code> <b>对齐</b>（顶格，不缩进）；<code>else</code> 后面直接跟冒号，不写条件；它下面的代码同样要缩进 4 格。</p><p>条件 <code>num % 2 == 0</code> 是“除以 2 的余数等于 0”，也就是偶数。</p>',
+ goal:'新建 <code>even.py</code>：输入一个整数，是偶数就说“偶数”，不是就说“奇数”。运行并试一个数',
+ sol:wr('even.py','num = int(input("输入一个整数："))\nif num % 2 == 0:\n    print("偶数")\nelse:\n    print("奇数")\n','python3 even.py','7'),solText:'<code>nano even.py</code> 写入上面五行，保存退出，<code>python3 even.py</code>，输入一个整数',
+ hints:['照着上面那五行写。注意 else 要顶格，和 if 对齐。','写 else 那一行前，先点“减缩进”让光标回到最左边，再写 <code>else:</code>'],
+ check:(r,sh)=>{const p=fp(r,'even.py');if(!p||!kw(p,/\belse\s*:/))return false;const a=dry(sh,'even.py',['4']),b=dry(sh,'even.py',['7']);return okDry(a)&&okDry(b)&&a.out.includes('偶')&&!a.out.includes('奇')&&b.out.includes('奇')&&!b.out.includes('偶数');},
+ wrong:(r,sh)=>{const p=fp(r,'even.py');if(!p)return null;if(!kw(p,/\belse\s*:/))return '程序里还没有 <code>else:</code> 这一段。';const a=dry(sh,'even.py',['4']),b=dry(sh,'even.py',['7']);if(a.exc||b.exc)return '你这次输入时没出错，但我换了别的整数去试，程序报错了。检查一下是不是用 <code>int()</code> 转换了输入。';return '我悄悄用 4 和 7 试了你的程序：输入 4 应该说“偶数”，输入 7 应该说“奇数”，现在结果不对。检查条件 <code>num % 2 == 0</code> 和两个 print 有没有放反。';},
+ pass:'我另外用 4 和 7 试了你的程序，两种情况都答对了。'}),
+FL({ch:'让程序做判断',title:'elif：好几种情况',file:'grade.py',
+ teach:'<p>情况不止两种时，在 if 和 else 之间加 <code>elif</code>（else if 的缩写，“不然如果”）：</p>'+pre_('score = int(input("分数："))\nif score >= 90:\n    print("优秀")\nelif score >= 60:\n    print("及格")\nelse:\n    print("不及格")')+'<p>Python 从上往下一个个条件问，<b>碰到第一个成立的，就执行它下面那段，然后整个结构结束</b>，后面的条件不再看。都不成立才走 else。</p><p>所以顺序很重要。95 分同时满足“大于等于 90”和“大于等于 60”，但因为先问的是 90，所以得到“优秀”。如果把两个条件倒过来，95 分就会被判成“及格”。</p><p>elif 可以写很多个。</p>',
+ goal:'新建 <code>grade.py</code>：输入分数，90 以上说“优秀”，60 以上说“及格”，其余说“不及格”。运行试一个分数',
+ sol:wr('grade.py','score = int(input("分数："))\nif score >= 90:\n    print("优秀")\nelif score >= 60:\n    print("及格")\nelse:\n    print("不及格")\n','python3 grade.py','85'),solText:'<code>nano grade.py</code> 写入上面七行，保存退出，<code>python3 grade.py</code>，输入一个分数',
+ hints:['if、elif、else 三个词都要顶格对齐，各自下面的 print 缩进 4 格。','大于等于写成 <code>&gt;=</code>，大于号在前，等号在后，中间没有空格。'],
+ check:(r,sh)=>{const p=fp(r,'grade.py');if(!p||!kw(p,/\belif\b/))return false;const a=dry(sh,'grade.py',['95']),b=dry(sh,'grade.py',['70']),c=dry(sh,'grade.py',['30']),d=dry(sh,'grade.py',['90']);
+   return [a,b,c,d].every(okDry)&&a.out.includes('优秀')&&d.out.includes('优秀')&&b.out.includes('及格')&&!b.out.includes('不及格')&&c.out.includes('不及格');},
+ wrong:(r,sh)=>{const p=fp(r,'grade.py');if(!p)return null;if(!kw(p,/\belif\b/))return '程序里还没有用到 <code>elif</code>。三种情况：if 管优秀，elif 管及格，else 管不及格。';
+   const a=dry(sh,'grade.py',['95']),b=dry(sh,'grade.py',['70']),c=dry(sh,'grade.py',['30']),d=dry(sh,'grade.py',['90']);
+   if(okDry(a)&&!a.out.includes('优秀'))return '我用 95 分试了一下，它没有说“优秀”。多半是条件的顺序反了：要先问 <code>&gt;= 90</code>，再问 <code>&gt;= 60</code>。';
+   if(okDry(d)&&!d.out.includes('优秀'))return '我用正好 90 分试了一下，它没算成“优秀”。“90 以上”包含 90，条件要写 <code>&gt;= 90</code>，不是 <code>&gt; 90</code>。';
+   if(okDry(b)&&(!b.out.includes('及格')||b.out.includes('不及格')))return '我用 70 分试了一下，应该说“及格”，现在不对。';
+   if(okDry(c)&&!c.out.includes('不及格'))return '我用 30 分试了一下，应该说“不及格”，现在不对。';return '我换了几个分数去试，程序报错了。检查输入是不是用 <code>int()</code> 转了。';},
+ pass:'我另外用 95、90、70、30 四个分数试了你的程序，都判对了。'}),
+FL({ch:'让程序做判断',title:'并且、或者、不是',file:'ticket.py',
+ teach:'<p>有时一个条件不够用，要把几个条件组合起来。用三个英文词：</p><table><tr><td><code>and</code></td><td>并且</td><td>两边<b>都</b>成立才算成立</td></tr><tr><td><code>or</code></td><td>或者</td><td>两边<b>有一个</b>成立就算成立</td></tr><tr><td><code>not</code></td><td>不是</td><td>把真变假，把假变真</td></tr></table><p>比如公园的规定：12 岁以下，或者 65 岁以上，免票。</p>'+pre_('age = int(input("年龄："))\nif age < 12 or age >= 65:\n    print("免票")\nelse:\n    print("买票")')+'<p>注意 <code>or</code> 两边要各写一个完整的条件。不能偷懒写成 <code>age &lt; 12 or &gt;= 65</code>，Python 听不懂后半句。</p>',
+ goal:'新建 <code>ticket.py</code>：输入年龄，小于 12 或者大于等于 65 说“免票”，否则说“买票”。运行试一个年龄',
+ sol:wr('ticket.py','age = int(input("年龄："))\nif age < 12 or age >= 65:\n    print("免票")\nelse:\n    print("买票")\n','python3 ticket.py','30'),solText:'<code>nano ticket.py</code> 写入上面五行，保存退出，<code>python3 ticket.py</code>，输入一个年龄',
+ hints:['两个条件用 <code>or</code> 连起来，两边都要写上 age。','<code>if age &lt; 12 or age &gt;= 65:</code>'],
+ check:(r,sh)=>{const p=fp(r,'ticket.py');if(!p)return false;const t=v=>dry(sh,'ticket.py',[String(v)]);const a=t(8),b=t(70),c=t(30),d=t(65),e=t(12);
+   return [a,b,c,d,e].every(okDry)&&[a,b,d].every(x=>x.out.includes('免票'))&&[c,e].every(x=>x.out.includes('买票')&&!x.out.includes('免票'));},
+ wrong:(r,sh)=>{const p=fp(r,'ticket.py');if(!p)return null;const t=v=>dry(sh,'ticket.py',[String(v)]);const a=t(8),b=t(70),c=t(30),d=t(65),e=t(12);
+   if(![a,b,c,d,e].every(okDry))return '我换了几个年龄去试，程序报错了。检查输入是不是用 <code>int()</code> 转了。';
+   if(kw(p,/\band\b/)&&!a.out.includes('免票'))return '你用的是 <code>and</code>（并且）。一个人不可能既小于 12 岁又大于 65 岁，所以这个条件永远不成立。这里要用 <code>or</code>（或者）。';
+   if(!a.out.includes('免票'))return '我用 8 岁试了一下，应该“免票”，现在不对。';if(!b.out.includes('免票'))return '我用 70 岁试了一下，应该“免票”，现在不对。';
+   if(!d.out.includes('免票'))return '我用正好 65 岁试了一下，应该“免票”。“大于等于 65”要写 <code>&gt;= 65</code>。';
+   if(!e.out.includes('买票')||e.out.includes('免票'))return '我用正好 12 岁试了一下，应该“买票”。“小于 12”不包含 12，要写 <code>&lt; 12</code>。';return '我用 30 岁试了一下，应该“买票”，现在不对。';},
+ pass:'我用 8、12、30、65、70 岁都试过了，全对。边界上的数（正好 12、正好 65）最容易出错，写完判断记得专门试一下边界。'}),
+
+/* ---------- 6 循环 ---------- */
+FL({ch:'让程序重复干活',title:'for：重复做几次',file:'count.py',
+ teach:'<p>电脑最擅长的事就是不知疲倦地重复。让一段代码重复执行，叫<b>循环</b>。最常用的是 <code>for</code> 循环：</p>'+pre_('for i in range(5):\n    print(i)')+'<p><code>range(5)</code> 会依次给出 0、1、2、3、4 这五个数（又是从 0 开始，含头不含尾）。<code>for i in ...</code> 的意思是：每次拿一个数出来存进变量 <code>i</code>，然后执行一遍下面缩进的代码；拿完为止。所以上面会打印 0 到 4。</p><p><code>i</code> 只是个变量名，叫什么都行，习惯上用 i。</p><p>格式和 if 一样：行尾有冒号，要重复的代码缩进 4 格。</p><p>想从 1 开始？<code>range(1, 6)</code> 给出的是 1 到 5：从 1 开始，到 6 之前。</p>',
+ goal:'新建 <code>count.py</code>，用 for 循环打印出 1、2、3、4、5（每个数一行），然后运行',
+ sol:wr('count.py','for i in range(1, 6):\n    print(i)\n'),solText:'<code>nano count.py</code> 写入 <code>for i in range(1, 6):</code> 和缩进的 <code>print(i)</code>，保存退出，<code>python3 count.py</code>',
+ hints:['要 1 到 5，range 里写两个数：从 1 开始，到 6 之前。','<code>for i in range(1, 6):</code>，下一行缩进写 <code>print(i)</code>'],
+ check:(r)=>{const p=fp(r,'count.py');return !!p&&kw(p,/\bfor\b/)&&same(outLines(p),['1','2','3','4','5']);},
+ wrong:(r)=>{const p=fp(r,'count.py');if(!p)return null;const o=outLines(p);if(!kw(p,/\bfor\b/))return '数字是对的，但这一步要用 <code>for</code> 循环来打印，而不是写五个 print。';
+   if(same(o,['0','1','2','3','4']))return '打印的是 0 到 4。<code>range(5)</code> 从 0 开始；要 1 到 5，写成 <code>range(1, 6)</code>。';if(same(o,['1','2','3','4']))return '只到 4 就停了。range 的结尾是不包含的，要到 5，结尾得写 6：<code>range(1, 6)</code>';return '打印出来的不是 1 到 5 各占一行。';},
+ pass:'两行代码干了五行的活。把 6 改成 1001，它就能数到 1000，代码一个字都不用多写，这就是循环的威力。'}),
+FL({ch:'让程序重复干活',title:'边循环边累加',file:'sum.py',
+ teach:'<p>循环最经典的用法之一是<b>累加</b>：先准备一个变量当“存钱罐”，初始是 0；循环里每次往里加一点；循环结束后，罐子里就是总数。</p>'+pre_('total = 0\nfor i in range(1, 11):\n    total = total + i\nprint(total)')+'<p>这段算的是 1 加到 10。注意缩进的差别：</p><p><code>total = total + i</code> <b>缩进了</b>，属于循环，会重复 10 次。</p><p><code>print(total)</code> <b>没缩进</b>，不属于循环，等循环全部结束后才执行一次。</p><p>如果把 print 也缩进，它就会每加一次打印一次。缩进决定了一行代码“在循环里”还是“在循环外”。</p>',
+ goal:'新建 <code>sum.py</code>，算出 1 加到 100 的总和并打印出来',
+ sol:wr('sum.py','total = 0\nfor i in range(1, 101):\n    total = total + i\nprint(total)\n'),solText:'<code>nano sum.py</code> 写入上面四行，把 range 改成 <code>range(1, 101)</code>，保存退出，<code>python3 sum.py</code>',
+ hints:['和例子几乎一样，只是要加到 100，所以 range 的结尾写 101。','<code>for i in range(1, 101):</code>；最后的 <code>print(total)</code> 要顶格，不缩进。'],
+ check:(r)=>{const p=fp(r,'sum.py');return !!p&&kw(p,/\bfor\b/)&&outLines(p).slice(-1)[0]==='5050';},
+ wrong:(r)=>{const p=fp(r,'sum.py');if(!p)return null;const o=outLines(p);if(!kw(p,/\bfor\b/))return '这一步要用 for 循环来加。';if(o.slice(-1)[0]==='4950')return '得到 4950，少加了一个 100。range 的结尾不包含，要加到 100，结尾得写 101。';if(o.slice(-1)[0]==='55')return '得到 55，这是 1 加到 10。把 range 的结尾改成 101。';if(o.length>50)return '+最后一行是对的，但打印了一大串。<code>print(total)</code> 被缩进到循环里面了，所以每加一次就打印一次。把它改成顶格。';if(!o.length)return '程序没有打印任何东西。最后要有一句顶格的 <code>print(total)</code>。';return '结果不是 5050。检查存钱罐是不是从 0 开始，循环里是不是每次加的是 i。';},
+ pass:'5050。据说数学家高斯小时候用巧办法算出了这个数，你用的是笨办法，但让电脑替你干了。'}),
+RL({ch:'让程序重复干活',title:'range 的三种写法',
+ teach:'<p><code>range</code> 一共有三种写法：</p><table><tr><td><code>range(5)</code></td><td>0 1 2 3 4</td><td>从 0 开始，到 5 之前</td></tr><tr><td><code>range(2, 6)</code></td><td>2 3 4 5</td><td>从 2 开始，到 6 之前</td></tr><tr><td><code>range(0, 10, 3)</code></td><td>0 3 6 9</td><td>第三个数是<b>步长</b>，每次跳几</td></tr></table><p>直接敲 <code>range(5)</code> 看不到里面的数，它比较“懒”，要用的时候才一个个给。想一眼看全，用 <code>list()</code> 把它展开成一个列表：</p>'+pre_('list(range(5))')+'<p>我已经帮你回到 Python 里了，这种小实验在交互模式里做最快。</p>',
+ goal:'用 range 做出 2、4、6、8、10 这五个数，并用 <code>list()</code> 展开看看',sol:['list(range(2, 11, 2))'],
+ hints:['从 2 开始，每次跳 2；要包含 10，结尾得比 10 大。','<code>list(range(2, 11, 2))</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/range\s*\(/.test(p.src)&&outIs(p,'[2, 4, 6, 8, 10]');},
+ wrong:(r)=>{const p=rp(r);if(p&&outIs(p,'[2, 4, 6, 8]'))return '少了 10。结尾是不包含的，写 10 就取不到 10，改成 11。';if(p&&/^range\(/.test(p.out.trim()))return '它只回了一句 range(...)，没把数列出来。外面再包一层 <code>list( )</code>。';if(p&&/^\[/.test(p.out.trim()))return '列出来了，不过不是 2、4、6、8、10。从 2 开始，结尾写 11，步长 2。';return null;},
+ pass:'方括号包着、逗号隔开的这一串，就是下一章的主角：列表。'}),
+FL({ch:'让程序重复干活',title:'while：只要……就一直……',file:'down.py',
+ teach:'<p><code>for</code> 适合“重复固定的次数”。还有一种循环是 <code>while</code>（当……的时候），适合“<b>只要条件还成立，就一直重复</b>”：</p>'+pre_('n = 5\nwhile n > 0:\n    print(n)\n    n = n - 1\nprint("发射")')+'<p>每一轮开始前，Python 先检查 <code>n &gt; 0</code>：成立就执行一遍下面缩进的代码，然后回来再检查；不成立就结束循环，继续往下走。</p><p>关键是循环里那句 <code>n = n - 1</code>。它让 n 每轮变小，总有一轮条件会不成立。<b>如果忘了写它，n 永远是 5，条件永远成立，循环永远停不下来</b>，这叫<b>死循环</b>。</p><p>在这个软件里，死循环跑几秒会被自动停掉。在真电脑上，要自己按 Ctrl+C 来中断。</p>',
+ goal:'新建 <code>down.py</code>，写出上面这个倒计时：打印 5、4、3、2、1，最后打印“发射”',
+ sol:wr('down.py','n = 5\nwhile n > 0:\n    print(n)\n    n = n - 1\nprint("发射")\n'),solText:'<code>nano down.py</code> 写入上面五行，保存退出，<code>python3 down.py</code>',
+ hints:['循环里有两行，都要缩进；最后的 print("发射") 顶格。','别漏了 <code>n = n - 1</code>，没有它循环停不下来。'],
+ check:(r)=>{const p=fp(r,'down.py');if(!p||!kw(p,/\bwhile\b/))return false;const o=outLines(p);return same(o.slice(0,5),['5','4','3','2','1'])&&o.length===6&&o[5].includes('发射');},
+ wrong:(r)=>{const p=r.py;if(p&&p.mode==='file'&&p.exc==='KeyboardInterrupt')return '程序停不下来，被强行中断了，这就是死循环。检查循环里有没有让 n 变小的那一句 <code>n = n - 1</code>，以及它是不是缩进在循环里面。';
+   const q=fp(r,'down.py');if(!q)return null;if(!kw(q,/\bwhile\b/))return '这一步要用 <code>while</code> 循环来写。';const o=outLines(q);
+   if(o.filter(x=>x.includes('发射')).length>1)return '“发射”被打印了好几次，说明那句 print 缩进到循环里了。把它改成顶格，循环结束后才说一次。';
+   if(o[5]==='0')return '多数了一个 0。条件写成 <code>n &gt; 0</code>，n 等于 0 时就该停了。';return '输出应该是 5、4、3、2、1 各一行，最后一行是“发射”。对照例子检查一下。';},
+ pass:'倒计时完成。想亲眼看看死循环的话，可以把 <code>n = n - 1</code> 那行前面加个 <code>#</code> 再运行，软件会在几秒后替你停掉它。'}),
+FL({ch:'让程序重复干活',title:'break：提前跳出循环',file:'find.py',
+ teach:'<p>有时循环到一半，目的已经达到了，没必要再转下去。<code>break</code>（打断）可以<b>立刻跳出循环</b>，不管条件还成不成立。</p><p>它常和 <code>while True:</code> 搭配。<code>True</code> 永远成立，所以这本来是个死循环，全靠里面的 break 当出口：</p>'+pre_('n = 50\nwhile True:\n    n = n + 1\n    if n % 7 == 0:\n        break\nprint(n)')+'<p>这段在找“比 50 大的第一个 7 的倍数”：n 每轮加 1，一旦能被 7 整除就跳出。</p><p>注意这里有<b>两层缩进</b>：<code>if</code> 在 while 里面，缩进 4 格；<code>break</code> 在 if 里面，缩进 8 格。一层结构缩进一次。</p>',
+ goal:'新建 <code>find.py</code>，写入上面的程序并运行，找出比 50 大的第一个 7 的倍数',
+ sol:wr('find.py','n = 50\nwhile True:\n    n = n + 1\n    if n % 7 == 0:\n        break\nprint(n)\n'),solText:'<code>nano find.py</code> 写入上面六行，保存退出，<code>python3 find.py</code>',
+ hints:['注意缩进层次：if 那行 4 格，break 那行 8 格，最后的 print 顶格。','True 的首字母大写。'],
+ check:(r)=>{const p=fp(r,'find.py');return !!p&&kw(p,/\bbreak\b/)&&outLines(p).slice(-1)[0]==='56';},
+ wrong:(r)=>{const p=r.py;if(p&&p.mode==='file'&&p.exc==='KeyboardInterrupt')return '循环没有跳出来。检查 <code>break</code> 有没有写、条件 <code>n % 7 == 0</code> 对不对，以及 <code>n = n + 1</code> 是不是在循环里。';
+   const q=fp(r,'find.py');if(!q)return null;if(!kw(q,/\bbreak\b/))return '这一步要用 <code>break</code> 来跳出循环。';const o=outLines(q);if(o.length>1)return '+打印了好多行。<code>print(n)</code> 应该顶格，等跳出循环之后才打印一次。';return '结果应该是 56。检查起点是不是 50，条件是不是除以 7 余 0。';},
+ pass:'56。<code>while True</code> 加 <code>break</code> 是个很常见的套路：先不管三七二十一转起来，达到目的就跳出去。'}),
+FL({ch:'让程序重复干活',title:'continue：跳过这一轮',file:'skip.py',
+ teach:'<p><code>break</code> 是整个循环不干了。<code>continue</code>（继续）温和一些：<b>只跳过这一轮剩下的部分</b>，直接开始下一轮。</p>'+pre_('for i in range(1, 11):\n    if i % 3 == 0:\n        continue\n    print(i)')+'<p>这段从 1 数到 10，但碰到 3 的倍数就 continue，后面的 print 被跳过。所以 3、6、9 不会出现。</p><table><tr><td><code>break</code></td><td>跳出整个循环</td></tr><tr><td><code>continue</code></td><td>跳过本轮，接着下一轮</td></tr></table>',
+ goal:'新建 <code>skip.py</code>，写入上面的程序并运行：打印 1 到 10，但跳过 3 的倍数',
+ sol:wr('skip.py','for i in range(1, 11):\n    if i % 3 == 0:\n        continue\n    print(i)\n'),solText:'<code>nano skip.py</code> 写入上面四行，保存退出，<code>python3 skip.py</code>',
+ hints:['continue 在 if 里面（8 格），print(i) 和 if 对齐（4 格）。','如果 print 也缩进到了 if 里面，它就永远不会执行。写它之前点一次“减缩进”。'],
+ check:(r)=>{const p=fp(r,'skip.py');return !!p&&kw(p,/\bcontinue\b/)&&same(outLines(p),['1','2','4','5','7','8','10']);},
+ wrong:(r)=>{const p=fp(r,'skip.py');if(!p)return null;if(!kw(p,/\bcontinue\b/))return '这一步要用 <code>continue</code> 来跳过。';const o=outLines(p);if(!o.length)return '什么都没打印。多半是 <code>print(i)</code> 缩进到了 if 里面、排在 continue 后面，那里永远执行不到。让它和 if 对齐（4 格）。';if(same(o,['3','6','9']))return '反了：打印的正好是该跳过的那几个。检查 continue 是不是在 if 里面，print 是不是在 if 外面。';return '应该打印 1、2、4、5、7、8、10。对照例子检查缩进和条件。';},
+ pass:'3、6、9 被跳过了。'}),
+FL({ch:'让程序重复干活',title:'小游戏：猜数字',file:'guess.py',
+ teach:'<p>把前面学的 input、if、while、break 合在一起，就能写个小游戏了。</p>'+pre_('secret = 7\nwhile True:\n    guess = int(input("猜一个 1 到 10 的数："))\n    if guess == secret:\n        print("猜对了")\n        break\n    elif guess < secret:\n        print("小了")\n    else:\n        print("大了")')+'<p>程序心里藏着一个数。循环里每一轮让你猜一次：猜对了就祝贺并跳出循环；猜小了、猜大了都给个提示，然后进入下一轮再猜。</p><p>这是到目前为止最长的一个程序，慢慢敲，留意每一行的缩进：while 里面的都是 4 格起步，if、elif、else 下面的再多 4 格。</p>',
+ goal:'新建 <code>guess.py</code>，写入上面的程序，运行并一直猜到猜对为止',
+ sol:wr('guess.py','secret = 7\nwhile True:\n    guess = int(input("猜一个 1 到 10 的数："))\n    if guess == secret:\n        print("猜对了")\n        break\n    elif guess < secret:\n        print("小了")\n    else:\n        print("大了")\n','python3 guess.py','3','9','7'),solText:'<code>nano guess.py</code> 写入上面十行，保存退出，<code>python3 guess.py</code>，然后一直猜到对',
+ hints:['注意 if、elif、else 三个要对齐（都是 4 格），它们下面的 print 和 break 是 8 格。','判断相等用两个等号 <code>==</code>。'],
+ check:(r,sh)=>{const p=fp(r,'guess.py');if(!p||!kw(p,/\bwhile\b/)||!kw(p,/input\s*\(/))return false;const a=dry(sh,'guess.py',['3','9','7']);const s=fv(sh,'secret');const b=typeof s==='number'?dry(sh,'guess.py',[String(s)]):a;
+   return okDry(a)&&okDry(b)&&a.out.includes('小')&&a.out.includes('大')&&a.out.includes('对')&&!b.out.includes('小了')&&!b.out.includes('大了');},
+ wrong:(r,sh)=>{const p=r.py;if(p&&p.mode==='file'&&p.exc==='ValueError')return '+程序本身没问题，是你输入的不是整数。再运行一次，只输入数字。';const q=fp(r,'guess.py');if(!q)return null;
+   const a=dry(sh,'guess.py',['3','9','7']);if(a.exc==='EOFError')return '我用 3、9、7 试了你的程序：猜对 7 之后它没有停，还在继续问。猜对的那一段里要有 <code>break</code>。';if(a.exc)return '我用 3、9、7 试了你的程序，中途报错了（'+a.exc+'）。检查一下代码。';
+   if(!a.out.includes('小')||!a.out.includes('大'))return '我用 3、9、7 试了你的程序：猜 3 应该提示“小了”，猜 9 应该提示“大了”。现在提示不对，检查两个条件有没有写反。';return '猜对的时候要打印“猜对了”并跳出循环。';},
+ pass:'你写出了一个完整的小游戏。现在这个数是写死的 7；等学了 random 模块，就能让它每次随机出一个数。'}),
+
+/* ---------- 7 列表 ---------- */
+RL({ch:'列表：一串东西',title:'把一组东西放在一起',
+ teach:'<p>一个变量存一个值。可如果要存一个班 40 个人的名字，总不能建 40 个变量。<b>列表</b>（list）就是用来把一组东西按顺序放在一起的：</p>'+pre_('nums = [3, 8, 1]')+'<p>用<b>方括号</b>包起来，每一项之间用<b>逗号</b>隔开。里面可以放数字、字符串，什么都行。</p><p>列表是 Python 里最常用的“容器”，后面几乎每个程序都会用到。</p>',
+ goal:'建一个列表 <code>fruits</code>，里面放三种水果：<code>"苹果"</code>、<code>"香蕉"</code>、<code>"橘子"</code>',sol:['fruits = ["苹果", "香蕉", "橘子"]'],
+ hints:['方括号包住，三个带引号的词，用英文逗号隔开。','<code>fruits = ["苹果", "香蕉", "橘子"]</code>'],
+ check:(r,sh)=>{const v=pv(sh,'fruits');return !!rp(r)&&Array.isArray(v)&&v.length===3&&v.every(x=>typeof x==='string'&&x)&&PY.typeOf(sh,'fruits')==='list';},
+ wrong:(r,sh)=>{if(!rp(r))return null;const v=pv(sh,'fruits');if(v===undefined)return null;if(PY.typeOf(sh,'fruits')==='tuple')return '你用的是圆括号，那建出来的是另一种东西（元组，后面会学）。列表用<b>方括号</b> <code>[ ]</code>。';if(typeof v==='string')return 'fruits 现在是一整段文字，不是列表。每种水果各自加引号，中间用逗号隔开，外面用方括号包住。';if(Array.isArray(v)&&v.length!==3)return '列表建好了，不过里面有 '+v.length+' 项。这一步要放三种水果。';return null;},
+ pass:'敲 <code>fruits</code> 回车能看到整个列表，敲 <code>len(fruits)</code> 能数出里面有 3 项。'}),
+RL({ch:'列表：一串东西',title:'按位置取出来',setup:'fruits = ["苹果", "香蕉", "橘子"]',
+ teach:'<p>从列表里取东西，和从字符串里取字符一模一样：方括号加下标，<b>从 0 开始数</b>。</p><table><tr><td><code>fruits[0]</code></td><td>第一项</td></tr><tr><td><code>fruits[1]</code></td><td>第二项</td></tr><tr><td><code>fruits[-1]</code></td><td><b>最后</b>一项</td></tr><tr><td><code>fruits[-2]</code></td><td>倒数第二项</td></tr></table><p>负数下标是从后往前数，-1 就是最后一个。不用先数列表有多长，非常方便。</p><p>切片也通用：<code>fruits[0:2]</code> 取前两项，得到的还是一个列表。</p><p>下标超出范围会报 <code>IndexError</code>。</p>',
+ goal:'用负数下标取出 <code>fruits</code> 的最后一项',sol:['fruits[-1]'],
+ hints:['最后一项的下标是 -1。','<code>fruits[-1]</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/\[\s*-\s*1\s*\]/.test(p.src)&&outIs(p,"'橘子'");},
+ wrong:(r)=>{const p=rp(r);if(p&&outIs(p,"'橘子'"))return '取到了。不过这一步想让你试试负数下标：<code>fruits[-1]</code>';return null;},
+ pass:'<code>[-1]</code> 取最后一个，这个写法以后会经常用。'}),
+RL({ch:'列表：一串东西',title:'往后面加一个',setup:'fruits = ["苹果", "香蕉", "橘子"]',
+ teach:'<p>列表建好之后还能继续往里加东西。最常用的是 <code>.append()</code>（追加），把一项加到<b>最后面</b>：</p>'+pre_('fruits.append("葡萄")')+'<p>这是列表自带的方法，所以用“点”来调用。</p><p>注意一个和字符串<b>相反</b>的地方：字符串的方法不改动原来的字符串，而 <code>append</code> 是<b>直接改动列表本身</b>的。所以不需要、也不应该写成 <code>fruits = fruits.append(...)</code>。</p><p>想加到中间某个位置，用 <code>.insert(下标, 东西)</code>。</p>',
+ goal:'往 <code>fruits</code> 的最后加一个 <code>"葡萄"</code>',sol:['fruits.append("葡萄")'],
+ hints:['列表名，点，append，括号里是要加的东西。','<code>fruits.append("葡萄")</code>'],
+ check:(r,sh)=>{const v=pv(sh,'fruits');return !!rp(r)&&Array.isArray(v)&&v.length===4&&v[3]==='葡萄';},
+ wrong:(r,sh)=>{if(!rp(r))return null;const v=pv(sh,'fruits');if(v===null)return 'fruits 变成空的（None）了。因为 <code>append</code> 是直接改列表，它自己不返回东西；写成 <code>fruits = fruits.append(...)</code> 就把这个“没东西”存回了 fruits。点右上角“帮助”里的“重来这一步”恢复，然后只写 <code>fruits.append("葡萄")</code>。';
+   if(Array.isArray(v)&&v.filter(x=>x==='葡萄').length>1)return '+加了不止一次，现在有好几个葡萄。点右上角“帮助”里的“重来这一步”恢复原样，再加一次就好。';if(Array.isArray(v)&&v.length===4)return '加进去了一项，不过不是 <code>"葡萄"</code>。点“帮助”里的“重来这一步”恢复，再试一次。';return null;},
+ pass:'append 之后没有任何显示，是正常的。敲 <code>fruits</code> 看看，葡萄已经在最后面了。'}),
+RL({ch:'列表：一串东西',title:'改掉其中一项',setup:'fruits = ["苹果", "香蕉", "橘子"]',
+ teach:'<p>用下标不光能取，还能<b>改</b>：把下标写在等号左边，就是往那个位置存新东西。</p>'+pre_('fruits[1] = "芒果"')+'<p>这句把第二项（下标 1）换成了芒果，其他项不动。</p><p>这也是列表和字符串的一个区别：列表里的东西可以改，字符串里的字符不能这样改。</p>',
+ goal:'把 <code>fruits</code> 的<b>第一项</b>改成 <code>"西瓜"</code>',sol:['fruits[0] = "西瓜"'],
+ hints:['第一项的下标是 0。','<code>fruits[0] = "西瓜"</code>'],
+ check:(r,sh)=>{const v=pv(sh,'fruits');return !!rp(r)&&same(v,['西瓜','香蕉','橘子']);},
+ wrong:(r,sh)=>{if(!rp(r))return null;const v=pv(sh,'fruits');if(Array.isArray(v)&&v[1]==='西瓜')return '改的是第二项。下标从 0 开始，第一项是 <code>fruits[0]</code>。点“帮助”里的“重来这一步”恢复原样再改。';if(!Array.isArray(v))return 'fruits 不再是列表了：你把整个变量换掉了。要改的只是其中一项，等号左边要带下标。点“帮助”里的“重来这一步”恢复。';return null;},
+ pass:'现在是西瓜、香蕉、橘子。'}),
+RL({ch:'列表：一串东西',title:'删掉一项',setup:'fruits = ["苹果", "香蕉", "橘子"]',
+ teach:'<p>删除有两种常用办法，看你知道的是“东西”还是“位置”：</p><table><tr><td><code>fruits.remove("香蕉")</code></td><td>按<b>内容</b>删：找到香蕉，删掉</td></tr><tr><td><code>fruits.pop(0)</code></td><td>按<b>位置</b>删：删掉下标 0 那项，并把它交给你</td></tr><tr><td><code>fruits.pop()</code></td><td>不写下标：删最后一项</td></tr></table><p><code>pop</code> 是“弹出”：它一边删，一边把删掉的那项作为结果给出来，所以交互模式里会显示它。</p><p>用 remove 删一个不存在的东西会报 <code>ValueError</code>。</p>',
+ goal:'把 <code>"香蕉"</code> 从 <code>fruits</code> 里删掉',sol:['fruits.remove("香蕉")'],
+ hints:['知道内容，用 remove。','<code>fruits.remove("香蕉")</code>'],
+ check:(r,sh)=>{const v=pv(sh,'fruits');return !!rp(r)&&same(v,['苹果','橘子']);},
+ wrong:(r,sh)=>{if(!rp(r))return null;const v=pv(sh,'fruits');if(Array.isArray(v)&&v.length<3&&v.includes('香蕉'))return '删掉了一项，但香蕉还在。点“帮助”里的“重来这一步”恢复，然后用 <code>fruits.remove("香蕉")</code>。';if(Array.isArray(v)&&v.length<2)return '+删多了。点“帮助”里的“重来这一步”恢复原样，只删香蕉。';return null;},
+ pass:'剩下苹果和橘子。用 <code>fruits.pop(1)</code> 也能做到同样的事，因为香蕉在下标 1。'}),
+RL({ch:'列表：一串东西',title:'在不在里面',setup:'fruits = ["苹果", "香蕉", "橘子"]',
+ teach:'<p>想知道某个东西在不在列表里，用 <code>in</code>（在……里面）：</p>'+pre_('"苹果" in fruits')+'<p>在就回答 <code>True</code>，不在就回答 <code>False</code>。读起来几乎就是一句英语。反过来问“不在吗”用 <code>not in</code>。</p><p>它经常和 if 搭配：<code>if "苹果" in fruits:</code>。</p><p><code>in</code> 对字符串也能用：<code>"th" in "python"</code> 是 True。</p>',
+ goal:'问问 Python：<code>"香蕉"</code> 在不在 <code>fruits</code> 里',sol:['"香蕉" in fruits'],
+ hints:['要找的东西写前面，in，列表写后面。','<code>"香蕉" in fruits</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/\bin\b/.test(noStr(p.src))&&/香蕉/.test(p.src)&&outIs(p,'True');},
+ wrong:(r)=>{const p=rp(r);if(p&&outIs(p,'False'))return '回答是 False，没找到。检查引号里的字是不是“香蕉”。';return null;},
+ pass:'<code>True</code>。'}),
+RL({ch:'列表：一串东西',title:'排个序',setup:'nums = [5, 2, 9, 1]',
+ teach:'<p>给列表排序有两种办法，区别在于<b>动不动原来的列表</b>：</p><table><tr><td><code>nums.sort()</code></td><td>直接把 nums 自己排好，不返回东西</td></tr><tr><td><code>sorted(nums)</code></td><td>nums 不动，给你一份排好的新列表</td></tr></table><p>默认从小到大。想从大到小，在括号里加上 <code>reverse=True</code>：<code>nums.sort(reverse=True)</code>。</p><p>顺便认识三个对数字列表很好用的东西：<code>sum(nums)</code> 求和，<code>max(nums)</code> 最大的，<code>min(nums)</code> 最小的。</p><p>我已经建好了 <code>nums = [5, 2, 9, 1]</code>。</p>',
+ goal:'把 <code>nums</code> 自己从小到大排好',sol:['nums.sort()'],
+ hints:['要改动 nums 自己，用它身上的 sort 方法。','<code>nums.sort()</code>'],
+ check:(r,sh)=>!!rp(r)&&same(pv(sh,'nums'),[1,2,5,9]),
+ wrong:(r,sh)=>{const p=rp(r);if(!p)return null;const v=pv(sh,'nums');if(outIs(p,'[1, 2, 5, 9]')&&same(v,[5,2,9,1]))return '+<code>sorted()</code> 给了你一份排好的，但 nums 自己还是乱的（敲 <code>nums</code> 看看）。这一步要把 nums 自己排好：<code>nums.sort()</code>';if(same(v,[9,5,2,1]))return '排成从大到小了。这一步要从小到大：<code>nums.sort()</code>';if(v===null)return 'nums 变成 None 了：<code>sort()</code> 不返回东西，写成 <code>nums = nums.sort()</code> 就把“没东西”存了回去。点“帮助”里的“重来这一步”恢复，只写 <code>nums.sort()</code>。';return null;},
+ pass:'敲 <code>nums</code> 看看，已经是 1、2、5、9 了。'}),
+FL({ch:'列表：一串东西',title:'把列表里的东西挨个过一遍',file:'list.py',
+ teach:'<p>列表和 for 循环是天生一对。<code>for</code> 后面不光能跟 range，还能直接跟一个列表，意思是“把里面的东西<b>一个一个</b>拿出来”：</p>'+pre_('fruits = ["苹果", "香蕉", "橘子"]\nfor f in fruits:\n    print("我喜欢" + f)')+'<p>每一轮，<code>f</code> 里装的是列表中的下一项，直到全部拿完。列表有几项，循环就转几轮，不用你数。</p><p>这种“挨个过一遍”叫<b>遍历</b>。其实 <code>for i in range(5)</code> 也是同一回事：把 range 给出的数一个个拿出来。</p>',
+ goal:'新建 <code>list.py</code>，写入上面的程序并运行',
+ sol:wr('list.py','fruits = ["苹果", "香蕉", "橘子"]\nfor f in fruits:\n    print("我喜欢" + f)\n'),solText:'<code>nano list.py</code> 写入上面三行，保存退出，<code>python3 list.py</code>',
+ hints:['第一行建列表，第二行 for ... in 列表名，第三行缩进的 print。','<code>for f in fruits:</code>，注意行尾的冒号。'],
+ check:(r)=>{const p=fp(r,'list.py');if(!p||!kw(p,/\bfor\b[^\n]*\bin\b/))return false;const o=outLines(p);return o.length>=3&&new Set(o).size>=3;},
+ wrong:(r)=>{const p=fp(r,'list.py');if(!p)return null;if(!kw(p,/\bfor\b/))return '这一步要用 for 循环来遍历列表。';const o=outLines(p);if(o.length<3)return '打印出来的不到三行。列表里要有三种水果，print 要缩进在循环里面。';return '每一行应该说的是不同的水果。检查 print 里用的是不是循环变量 <code>f</code>。';},
+ pass:'三项各说了一遍。往列表里再加几种水果，循环会自动多转几轮，下面的代码一个字都不用改。'}),
+];
+
+
+/* ================= Python 课程（下）：字典到小项目 ================= */
+const NOTES='今天学了 Python\n明天继续加油\n';
+const CAT1='class Cat:\n    def __init__(self, name):\n        self.name = name\n\nc = Cat("咪咪")\nprint(c.name)\n';
+const TODO=String.raw`import sys, json, os
+
+FILE = "todo.json"
+todos = []
+if os.path.exists(FILE):
+    with open(FILE) as f:
+        todos = json.load(f)
+
+if len(sys.argv) > 2 and sys.argv[1] == "add":
+    todos.append(sys.argv[2])
+    with open(FILE, "w") as f:
+        json.dump(todos, f, ensure_ascii=False)
+    print("记下了：" + sys.argv[2])
+else:
+    for i, t in enumerate(todos, 1):
+        print(i, t)
+`;
+const todoList=sh=>{try{const v=JSON.parse(rd(sh,PD+'/todo.json')||'null');return Array.isArray(v)?v:null;}catch(e){return null;}};
+PYL.push(
+/* ---------- 8 字典、元组、集合 ---------- */
+RL({ch:'字典、元组和集合',title:'字典：给每样东西贴标签',
+ teach:'<p>列表靠“第几个”来找东西。但很多信息天然是“<b>名字对应内容</b>”的：姓名是什么、年龄是多少。这种用<b>字典</b>（dict）来存：</p>'+pre_('person = {"name": "小窝", "age": 18}')+'<p>用<b>花括号</b>包起来，每一项是“<b>键: 值</b>”这样一对，中间是冒号；项与项之间用逗号隔开。</p><p><b>键</b>就是标签（这里是 <code>"name"</code> 和 <code>"age"</code>），<b>值</b>是标签下面存的内容。就像查字典：按词（键）去查，得到解释（值）。</p><p>花括号在手机键盘的符号页里。</p>',
+ goal:'建一个字典 <code>person</code>，里面有 <code>"name"</code> 和 <code>"age"</code> 两个键，值你自己定',sol:['person = {"name": "小窝", "age": 18}'],
+ hints:['花括号里两对“键: 值”，用逗号隔开。键是文字，要加引号。','<code>person = {"name": "小窝", "age": 18}</code>'],
+ check:(r,sh)=>{const v=pv(sh,'person');return !!rp(r)&&PY.typeOf(sh,'person')==='dict'&&v&&own(v,'name')&&own(v,'age');},
+ wrong:(r,sh)=>{if(!rp(r))return null;const t=PY.typeOf(sh,'person');if(t==='set')return '花括号里只有一个个的值，没有“键: 值”的冒号，建出来的是另一种东西（集合）。每一项要写成 <code>"键": 值</code>。';if(t==='list')return '你用的是方括号，那是列表。字典用<b>花括号</b> <code>{ }</code>。';if(t==='dict')return '字典建好了，不过这一步要里面有 <code>"name"</code> 和 <code>"age"</code> 这两个键（全小写，带引号）。';return null;},
+ pass:'敲 <code>person</code> 回车能看到整个字典。'}),
+RL({ch:'字典、元组和集合',title:'按标签取值',setup:'person = {"name": "小窝", "age": 18}',
+ teach:'<p>从字典里取东西，也是用方括号，但里面写的不是位置，而是<b>键</b>：</p>'+pre_('person["age"]')+'<p>意思是“person 里，标签是 age 的那一项，值是多少”。</p><p>列表问的是“第几个”，字典问的是“叫什么的那个”。所以字典里的东西没有先后之分，只认标签。</p><p>我已经建好了 <code>person = {"name": "小窝", "age": 18}</code>。</p>',
+ goal:'取出 <code>person</code> 里 <code>"name"</code> 对应的值',sol:['person["name"]'],
+ hints:['方括号里写键，键是文字，要带引号。','<code>person["name"]</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/\[\s*["']name["']\s*\]/.test(p.src)&&outIs(p,"'小窝'");},
+ wrong:(r)=>{const p=r.py;if(p&&p.exc==='NameError')return '方括号里的 name 没加引号，Python 把它当成了变量名去找，没找到。键是文字，要写成 <code>"name"</code>。';return null;},
+ pass:'如果键不存在，比如 <code>person["phone"]</code>，会报 <code>KeyError</code>（键错误）。'}),
+RL({ch:'字典、元组和集合',title:'添一项、改一项',setup:'person = {"name": "小窝", "age": 18}',
+ teach:'<p>往字典里加东西和改东西，是<b>同一种写法</b>：</p>'+pre_('person["city"] = "成都"')+'<p>规则很简单：这个键<b>原来没有</b>，就是新增一项；<b>原来有</b>，就是把旧值换掉。</p><p>所以 <code>person["age"] = 19</code> 是把年龄改成 19。</p><p>删除一项用 <code>del person["age"]</code>。</p>',
+ goal:'给 <code>person</code> 加一个新的键 <code>"city"</code>，值是你喜欢的一个城市',sol:['person["city"] = "成都"'],
+ hints:['方括号里写新的键，等号右边写值。','<code>person["city"] = "成都"</code>'],
+ check:(r,sh)=>{const v=pv(sh,'person');return !!rp(r)&&v&&typeof v.city==='string'&&v.city.length>0&&own(v,'name');},
+ wrong:(r,sh)=>{if(!rp(r))return null;const v=pv(sh,'person');if(v&&!own(v,'name'))return 'person 被整个换掉了，原来的 name 和 age 不见了。要加一项，等号左边得带上方括号和键。点“帮助”里的“重来这一步”恢复。';return null;},
+ pass:'敲 <code>person</code> 看看，现在有三项了。'}),
+RL({ch:'字典、元组和集合',title:'稳妥地取值',setup:'person = {"name": "小窝", "age": 18}',
+ teach:'<p>用方括号取一个不存在的键，程序会直接报错停下。很多时候我们并不确定键在不在，这时用 <code>.get()</code> 更稳妥：</p>'+pre_('person.get("phone", "没填")')+'<p>意思是：有 <code>"phone"</code> 这个键就给我它的值；<b>没有就给我后面这个备用值</b>，不要报错。</p><p>备用值可以不写，那样没找到时得到的是 <code>None</code>。<code>None</code> 是 Python 里表示“什么都没有”的特殊值。</p><p>另外，<code>"phone" in person</code> 可以问某个键在不在。</p>',
+ goal:'用 <code>.get()</code> 取 <code>person</code> 里的 <code>"phone"</code>，取不到就得到 <code>"没填"</code>',sol:['person.get("phone", "没填")'],
+ hints:['get 的括号里两样东西：键，逗号，备用值。','<code>person.get("phone", "没填")</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/\.get\s*\(/.test(p.src)&&p.out.includes('没填');},
+ wrong:(r)=>{const p=rp(r);if(p&&/\.get\s*\(/.test(p.src)&&!p.out.trim())return '+没有任何显示，因为没写备用值时得到的是 None，交互模式不显示它。在键后面加上逗号和备用值 <code>"没填"</code>。';return null;},
+ pass:'没报错，拿到了备用值。读取别人给的数据时，用 get 能少踩很多坑。'}),
+FL({ch:'字典、元组和集合',title:'把字典挨个过一遍',file:'scores.py',
+ teach:'<p>字典也能用 for 循环遍历。最常用的写法是 <code>.items()</code>，每一轮同时拿到<b>键和值</b>：</p>'+pre_('scores = {"语文": 90, "数学": 85, "英语": 92}\nfor k, v in scores.items():\n    print(k, v)')+'<p><code>for</code> 后面写了两个变量，用逗号隔开：每轮 <code>k</code> 拿到键，<code>v</code> 拿到值。名字随你起，写成 <code>for subject, score in ...</code> 更好懂。</p><p>顺便注意 <code>print(k, v)</code>：print 的括号里可以放好几样东西，用逗号隔开，它会依次打印出来，中间自动加一个空格。</p><p>只想要键用 <code>.keys()</code>，只想要值用 <code>.values()</code>。</p>',
+ goal:'新建 <code>scores.py</code>，写入上面的程序并运行',
+ sol:wr('scores.py','scores = {"语文": 90, "数学": 85, "英语": 92}\nfor k, v in scores.items():\n    print(k, v)\n'),solText:'<code>nano scores.py</code> 写入上面三行，保存退出，<code>python3 scores.py</code>',
+ hints:['第一行建字典，第二行 for 两个变量 in 字典.items()，第三行缩进的 print。','<code>for k, v in scores.items():</code>，items 后面有一对括号。'],
+ check:(r)=>{const p=fp(r,'scores.py');if(!p||!kw(p,/\.items\s*\(\s*\)/))return false;const o=outLines(p);return o.length>=3&&o.filter(l=>/\S+\s+\d+/.test(l)).length>=3;},
+ wrong:(r)=>{const p=fp(r,'scores.py');if(!p)return null;if(!kw(p,/\.items\s*\(\s*\)/))return '这一步要用 <code>.items()</code> 同时拿到键和值。';return '应该打印出三行，每行是科目和分数。检查 print 是不是缩进在循环里、有没有把 k 和 v 都打印出来。';},
+ pass:'三门课的分数都列出来了。'}),
+RL({ch:'字典、元组和集合',title:'元组：不能改的列表',
+ teach:'<p><b>元组</b>（tuple）长得和列表很像，只是用<b>圆括号</b>：</p>'+pre_('point = (3, 4)')+'<p>取值的办法和列表一样：<code>point[0]</code> 是 3。区别只有一个，但很关键：<b>元组建好之后不能改</b>。不能 append，不能换掉其中一项。</p><p>不能改有什么好处？用来放那些“本来就不该变”的成组数据最合适：一个坐标、一个日期的年月日、一种颜色的红绿蓝。用元组等于告诉别人、也防着自己：这组数据是一个整体，别动它。</p><p>元组还有个漂亮的用法叫<b>拆包</b>：<code>x, y = point</code> 一句话就把两个值分别存进 x 和 y。</p>',
+ goal:'建一个元组 <code>point</code>，里面是 3 和 4',sol:['point = (3, 4)'],
+ hints:['和列表一样用逗号隔开，只是外面换成圆括号。','<code>point = (3, 4)</code>'],
+ check:(r,sh)=>!!rp(r)&&PY.typeOf(sh,'point')==='tuple'&&same(pv(sh,'point'),[3,4]),
+ wrong:(r,sh)=>{if(!rp(r))return null;const t=PY.typeOf(sh,'point');if(t==='list')return '你用的是方括号，建出来的是列表。元组用<b>圆括号</b>。';if(t==='tuple')return '是元组了，不过里面应该是 3 和 4 两个数。';return null;},
+ pass:'试试 <code>point[0] = 9</code>，会看到一个 TypeError：元组不让改。再试试 <code>x, y = point</code>，然后分别看 x 和 y。'}),
+RL({ch:'字典、元组和集合',title:'集合：自动去掉重复的',setup:'nums = [1, 2, 2, 3, 3, 3]',
+ teach:'<p><b>集合</b>（set）是一堆<b>不重复</b>的东西。它也用花括号，但里面没有冒号，只有一个个的值：</p>'+pre_('{1, 2, 3}')+'<p>集合有两个特点：里面的东西不会重复，放进去重复的会自动只留一个；里面的东西没有顺序，所以不能用下标取。</p><p>它最常见的用途就是<b>去重</b>：把列表丢给 <code>set()</code>，重复的就没了。</p><p>我已经建好了 <code>nums = [1, 2, 2, 3, 3, 3]</code>。</p>',
+ goal:'用 <code>set()</code> 把 <code>nums</code> 里重复的去掉',sol:['set(nums)'],
+ hints:['把列表放进 set 的括号里。','<code>set(nums)</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/set\s*\(/.test(p.src)&&outIs(p,'{1, 2, 3}');},
+ pass:'只剩 1、2、3 了。想去重之后再变回列表，外面再套一层：<code>list(set(nums))</code>。到这里四种容器都见过了：列表 <code>[ ]</code>、元组 <code>( )</code>、字典 <code>{键: 值}</code>、集合 <code>{ }</code>。最常用的是列表和字典。'}),
+
+/* ---------- 9 函数 ---------- */
+FL({ch:'函数：自己造工具',title:'定义一个函数',file:'hi.py',
+ teach:'<p><code>print()</code>、<code>len()</code>、<code>int()</code>，这些带括号的东西叫<b>函数</b>：一段已经写好、起了名字的代码，喊它的名字它就干活。</p><p>你也可以造自己的函数。用 <code>def</code>（define，定义）：</p>'+pre_('def say_hi():\n    print("你好")\n    print("欢迎来到小窝")\n\nsay_hi()')+'<p>前三行是<b>定义</b>：告诉 Python “有个函数叫 say_hi，它的内容是下面缩进的这两行”。<b>定义的时候，里面的代码不会执行</b>，只是被记下来。</p><p>最后一行顶格的 <code>say_hi()</code> 是<b>调用</b>：名字加括号，这时里面的代码才真正执行。</p><p>只定义不调用，程序运行起来什么都不会发生。这是最常见的疏忽。</p><p>函数的好处：一段代码要用很多次，写一遍，起个名字，以后喊名字就行。</p>',
+ goal:'新建 <code>hi.py</code>，定义一个函数 <code>say_hi</code>，然后调用它',
+ sol:wr('hi.py','def say_hi():\n    print("你好")\n    print("欢迎来到小窝")\n\nsay_hi()\n'),solText:'<code>nano hi.py</code> 写入上面的内容，保存退出，<code>python3 hi.py</code>',
+ hints:['def 那行末尾有括号和冒号；函数里面的代码缩进；最后调用的那行顶格。','最后一行 <code>say_hi()</code> 前面不能有空格，否则它就成了函数的一部分，没人调用了。'],
+ check:(r,sh)=>{const p=fp(r,'hi.py');return !!p&&kw(p,/\bdef\s+say_hi\s*\(/)&&p.out.trim().length>0&&fv(sh,'callable(say_hi)')===true;},
+ wrong:(r)=>{const p=fp(r,'hi.py');if(!p)return null;if(!kw(p,/\bdef\b/))return '程序里还没有用 <code>def</code> 定义函数。';if(!kw(p,/\bdef\s+say_hi\s*\(/))return '函数的名字要叫 <code>say_hi</code>，后面带一对括号和冒号。';if(!p.out.trim())return '程序运行了，但什么都没显示：函数定义好了，却没有被调用。在文件最后加一行<b>顶格</b>的 <code>say_hi()</code>。如果已经写了，检查它前面是不是多了空格。';return null;},
+ pass:'函数被调用了。你可以在文件最后多写几行 <code>say_hi()</code>，调用几次它就说几遍。'}),
+FL({ch:'函数：自己造工具',title:'参数：给函数递东西',file:'greet.py',
+ teach:'<p>上一步的函数每次做的事都一样。想让它根据情况变化，就得能<b>往里递东西</b>。在定义时的括号里写上变量名，这叫<b>参数</b>：</p>'+pre_('def greet(name):\n    print("你好，" + name)\n\ngreet("小窝")\ngreet("小猫")')+'<p>定义里的 <code>name</code> 是个占位的名字，意思是“调用我的人会递一个东西进来，我管它叫 name”。</p><p>调用时括号里写的 <code>"小窝"</code> 就是递进去的东西。第一次调用，name 是“小窝”；第二次，name 是“小猫”。</p><p>参数可以有多个，用逗号隔开：<code>def add(a, b):</code>，调用时按顺序给：<code>add(3, 4)</code>。</p>',
+ goal:'新建 <code>greet.py</code>，定义带一个参数的函数 <code>greet</code>，并至少调用一次',
+ sol:wr('greet.py','def greet(name):\n    print("你好，" + name)\n\ngreet("小窝")\ngreet("小猫")\n'),solText:'<code>nano greet.py</code> 写入上面的内容，保存退出，<code>python3 greet.py</code>',
+ hints:['定义时括号里写参数名 name，函数里用到它；调用时括号里给一个名字。','<code>def greet(name):</code>，调用写 <code>greet("小窝")</code>'],
+ check:(r,sh)=>{const p=fp(r,'greet.py');return !!p&&p.out.trim().length>0&&fv(sh,'greet.__code__.co_argcount')===1;},
+ wrong:(r,sh)=>{const p=r.py;if(p&&p.mode==='file'&&p.exc==='TypeError'&&/missing/.test(p.msg||''))return '调用时括号里是空的，没有把名字递进去。函数定义了一个参数，调用时就要给一个：<code>greet("小窝")</code>';
+   const q=fp(r,'greet.py');if(!q)return null;if(fv(sh,'callable(greet)')!==true)return '还没有定义名叫 <code>greet</code> 的函数。';if(fv(sh,'greet.__code__.co_argcount')===0)return '定义时括号里是空的。这一步要让函数接收一个参数：<code>def greet(name):</code>';if(!q.out.trim())return '函数定义好了，但没有调用，所以什么都没显示。在最后加一行顶格的 <code>greet("小窝")</code>。';return null;},
+ pass:'同一个函数，递进去不同的名字，就说出不同的话。'}),
+FL({ch:'函数：自己造工具',title:'return：把结果交出来',file:'add.py',
+ teach:'<p>有的函数是“干一件事”（比如打印），有的函数是“<b>算出一个结果交给你</b>”。<code>len("abc")</code> 就是后一种：它把 3 交出来，你可以存进变量、放进算式。</p><p>让自己的函数交出结果，用 <code>return</code>（返回）：</p>'+pre_('def add(a, b):\n    return a + b\n\nresult = add(3, 4)\nprint(result)')+'<p><code>return</code> 后面的值会被送回到调用的地方。可以这样想：运行时，<code>add(3, 4)</code> 这几个字会被替换成它返回的 7。</p><p>一定要分清 <b>print 和 return</b>：print 是把东西显示在屏幕上给人看，函数外面的代码拿不到；return 是把东西交给调用它的代码，屏幕上什么都不显示。要想既算出来又看得到，就像上面那样：函数 return，外面 print。</p><p>还有，函数执行到 return 就<b>立刻结束</b>，后面的代码不再执行。</p>',
+ goal:'新建 <code>add.py</code>，定义函数 <code>add(a, b)</code>，用 return 交出两数之和，并把一次调用的结果打印出来',
+ sol:wr('add.py','def add(a, b):\n    return a + b\n\nresult = add(3, 4)\nprint(result)\n'),solText:'<code>nano add.py</code> 写入上面的内容，保存退出，<code>python3 add.py</code>',
+ hints:['函数里只有一行：return 两个参数相加。外面调用它并 print。','<code>return a + b</code> 要缩进在函数里面。'],
+ check:(r,sh)=>{const p=fp(r,'add.py');return !!p&&p.out.trim().length>0&&fv(sh,'add(10, 5)')===15&&fv(sh,'add(-2, 2)')===0;},
+ wrong:(r,sh)=>{const q=fp(r,'add.py');if(!q)return null;if(fv(sh,'callable(add)')!==true)return '还没有定义名叫 <code>add</code> 的函数。';const v=fv(sh,'add(10, 5)');
+   if(v===null)return '我试着调用了你的 <code>add(10, 5)</code>，它没有交出任何东西（得到的是 None）。函数里用的是 print 而不是 return 吧？把它改成 <code>return a + b</code>，再在函数外面 print 结果。';
+   if(v===undefined)return '我试着调用 <code>add(10, 5)</code> 时出错了。函数要接收两个参数：<code>def add(a, b):</code>';if(v!==15)return '我试着调用了 <code>add(10, 5)</code>，应该得到 15，实际得到的是 '+pyEsc(JSON.stringify(v))+'。';
+   if(!q.out.trim())return '函数是对的，但程序没有打印任何东西。在函数外面调用它，并把结果 print 出来。';return null;},
+ pass:'我另外用别的数调用了你的 add，结果都对。有了 return，你的函数就能像 len、int 这些自带的函数一样，被拿去参与更大的计算。'}),
+FL({ch:'函数：自己造工具',title:'默认值：可以不给的参数',file:'welcome.py',
+ teach:'<p>有些参数大多数时候都是同一个值，每次都写很烦。可以在定义时给它一个<b>默认值</b>：</p>'+pre_('def welcome(name, word="你好"):\n    return word + "，" + name\n\nprint(welcome("小窝"))\nprint(welcome("小窝", "早上好"))')+'<p><code>word="你好"</code> 的意思是：调用时没给第二个参数，word 就是“你好”；给了，就用给的。</p><p>规矩：有默认值的参数要写在<b>后面</b>，没默认值的写在前面。</p><p>其实你早就用过这个了：<code>print</code> 每次打印完自动换行，是因为它有个参数 <code>end</code> 默认是换行。写 <code>print("啊", end="")</code> 就不换行了。这种“写明参数名字再给值”的调用方式，叫关键字参数。</p>',
+ goal:'新建 <code>welcome.py</code>，写入上面的程序并运行',
+ sol:wr('welcome.py','def welcome(name, word="你好"):\n    return word + "，" + name\n\nprint(welcome("小窝"))\nprint(welcome("小窝", "早上好"))\n'),solText:'<code>nano welcome.py</code> 写入上面的内容，保存退出，<code>python3 welcome.py</code>',
+ hints:['定义时第二个参数写成 <code>word="你好"</code>。','两次调用：一次只给名字，一次给名字和问候语。'],
+ check:(r,sh)=>{const p=fp(r,'welcome.py');if(!p||!p.out.trim())return false;const a=fv(sh,'welcome("甲")'),b=fv(sh,'welcome("甲", "晚安")');return typeof a==='string'&&a.includes('甲')&&typeof b==='string'&&b.includes('晚安')&&b.includes('甲')&&!a.includes('晚安')&&a!==b;},
+ wrong:(r,sh)=>{const q=fp(r,'welcome.py');if(!q)return null;if(fv(sh,'callable(welcome)')!==true)return '还没有定义名叫 <code>welcome</code> 的函数。';if(PY.exc(sh,'welcome("甲")','file'))return '我试着只给一个参数调用 <code>welcome("甲")</code>，出错了。第二个参数要有默认值：<code>word="你好"</code>';
+   if(fv(sh,'welcome("甲")')===null)return '函数没有交出结果。里面要用 <code>return</code>，不是 print。';if(PY.exc(sh,'welcome("甲", "晚安")','file'))return '我试着给两个参数调用，出错了。函数要能接收两个参数。';return '我试着调用了 <code>welcome("甲", "晚安")</code>，结果里应该带着“晚安”和“甲”。检查函数里是不是用上了 word 和 name。';},
+ pass:'同一个函数，给一个参数或两个参数都能用。'}),
+FL({ch:'函数：自己造工具',title:'函数里的变量出不来',file:'scope.py',files:{'scope.py':'def calc():\n    result = 3 * 4\n\ncalc()\nprint(result)\n'},
+ teach:'<p>我在 <code>~/py</code> 里放了一个有毛病的程序 <code>scope.py</code>。先用 <code>cat scope.py</code> 看看它，再运行一下，会看到一个 NameError。</p><p>明明函数里写了 <code>result = 3 * 4</code>，为什么外面说 result 没定义？</p><p>因为<b>函数里面建的变量，只在函数里面有效</b>，函数一结束就没了。这种变量叫<b>局部变量</b>。函数像一个封闭的小房间：外面看不到里面的东西。</p><p>这其实是好事：你写函数时可以放心起变量名，不用担心和外面的重名打架。</p><p>想把里面的结果带出来，正路只有一条：<b>用 return 交出来，外面用变量接住</b>。</p>',
+ goal:'把 <code>scope.py</code> 改对：函数用 <code>return</code> 交出结果，外面接住再打印，最后要能打印出 12',
+ sol:wr('scope.py','def calc():\n    result = 3 * 4\n    return result\n\nresult = calc()\nprint(result)\n'),solText:'<code>nano scope.py</code>，在函数里加一行 <code>return result</code>，把 <code>calc()</code> 那行改成 <code>result = calc()</code>，保存退出，<code>python3 scope.py</code>',
+ hints:['两处要改：函数里加 return；外面调用时用一个变量接住返回值。','函数最后加 <code>return result</code>（缩进）；外面写 <code>result = calc()</code>，再 <code>print(result)</code>'],
+ check:(r)=>{const p=fp(r,'scope.py');return !!p&&kw(p,/\breturn\b/)&&kw(p,/\bdef\s+calc\s*\(/)&&outIs(p,'12');},
+ wrong:(r)=>{const p=r.py;if(p&&p.mode==='file'&&p.exc==='NameError')return '+这就是要你看的那个错：<code>result</code> 是函数里面的变量，外面拿不到。现在来改：函数里加 <code>return result</code>，外面写 <code>result = calc()</code> 把它接住。';
+   const q=fp(r,'scope.py');if(!q)return null;if(outIs(q,'None'))return '打印出来的是 None，说明函数没有交出东西。函数里要加一行 <code>return result</code>。';if(kw(q,/\bglobal\b/))return '用 <code>global</code> 确实能让它跑起来，但这是不推荐的写法，容易把程序搞乱。这一步请用 return 的办法。';if(!kw(q,/\breturn\b/))return '能打印出 12 了，不过这一步要练的是用 <code>return</code> 把函数里的结果交出来。';return '最后应该只打印出 12。';},
+ pass:'通了。记住这个画面：函数是个小房间，东西进去靠参数，出来靠 return。'}),
+FL({ch:'函数：自己造工具',title:'练手：谁更大',file:'bigger.py',
+ teach:'<p>这一步不给现成的代码了，你自己来写一个函数。</p><p>要求：写一个函数 <code>bigger(a, b)</code>，接收两个数，<b>返回</b>其中比较大的那个。两个数一样大的话，返回哪个都行。</p><p>思路提示：函数里用 <code>if</code> 比较 a 和 b，a 大就 <code>return a</code>，不然就 <code>return b</code>。函数里的 if 要缩进 4 格，if 下面的 return 要缩进 8 格。</p><p>写完在文件最后调用一次并打印，比如 <code>print(bigger(3, 9))</code>，看看对不对。</p><p>（Python 自带一个 <code>max()</code> 能做这件事，但这一步请自己用 if 写，为的是练手。）</p>',
+ goal:'新建 <code>bigger.py</code>，写出函数 <code>bigger(a, b)</code>，返回较大的数，并调用一次把结果打印出来',
+ sol:wr('bigger.py','def bigger(a, b):\n    if a > b:\n        return a\n    else:\n        return b\n\nprint(bigger(3, 9))\n'),solText:'<code>nano bigger.py</code>，写入：<code>def bigger(a, b):</code>，里面 <code>if a &gt; b:</code> 就 <code>return a</code>，<code>else:</code> 就 <code>return b</code>；最后 <code>print(bigger(3, 9))</code>。保存退出，<code>python3 bigger.py</code>',
+ hints:['函数里是一个 if-else：a 大就返回 a，否则返回 b。','<code>def bigger(a, b):</code> / <code>if a &gt; b:</code> / <code>return a</code> / <code>else:</code> / <code>return b</code>，注意缩进一层 4 格、两层 8 格。'],
+ check:(r,sh)=>{const p=fp(r,'bigger.py');return !!p&&p.out.trim().length>0&&fv(sh,'bigger(3, 9)')===9&&fv(sh,'bigger(8, 2)')===8&&fv(sh,'bigger(5, 5)')===5&&fv(sh,'bigger(-1, -7)')===-1;},
+ wrong:(r,sh)=>{const q=fp(r,'bigger.py');if(!q)return null;if(fv(sh,'callable(bigger)')!==true)return '还没有定义名叫 <code>bigger</code> 的函数。';if(PY.exc(sh,'bigger(3, 9)','file'))return '我试着调用 <code>bigger(3, 9)</code> 时出错了。函数要接收两个参数：<code>def bigger(a, b):</code>';
+   const t=[[3,9,9],[8,2,8],[5,5,5],[-1,-7,-1]];for(const [a,b,w] of t){const v=fv(sh,`bigger(${a}, ${b})`);if(v===null)return `我试着调用了 <code>bigger(${a}, ${b})</code>，它没有交出东西（得到 None）。检查是不是每种情况都有 <code>return</code>，用的是不是 return 而不是 print。`;if(v!==w)return `我试着调用了 <code>bigger(${a}, ${b})</code>，应该得到 ${w}，实际得到的是 ${pyEsc(JSON.stringify(v))}。`;}
+   return '函数是对的。最后再调用一次并把结果 print 出来就行。';},
+ pass:'我用四组数试了你的函数，包括两个一样大的和两个负数，都答对了。这是你第一个完全自己写出来的函数。'}),
+
+/* ---------- 10 模块 ---------- */
+RL({ch:'模块：别人造好的工具',title:'import：把工具箱搬进来',
+ teach:'<p>Python 自带了一大堆写好的函数，按用途分装在一个个<b>模块</b>里，像一个个工具箱：<code>math</code> 管数学，<code>random</code> 管随机，<code>datetime</code> 管日期时间。这一整套叫<b>标准库</b>，装好 Python 就都有了。</p><p>工具箱平时不打开，要用得先<b>导入</b>：</p>'+pre_('import math')+'<p>导入之后，用“模块名.函数名”来使用里面的东西：</p>'+pre_('math.sqrt(16)')+'<p><code>sqrt</code> 是开平方根。前面必须带上 <code>math.</code>，告诉 Python 去哪个工具箱里找。</p><p>我已经帮你回到 Python 里了。</p>',
+ goal:'先导入 <code>math</code>，再用 <code>math.sqrt(16)</code> 算 16 的平方根',sol:['import math','math.sqrt(16)'],
+ hints:['分两句：第一句 import，第二句用它。','先敲 <code>import math</code> 回车，再敲 <code>math.sqrt(16)</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/math\s*\.\s*sqrt\s*\(/.test(p.src)&&outIs(p,'4.0');},
+ wrong:(r)=>{const p=r.py;if(p&&p.exc==='NameError'&&/math/.test(p.msg||''))return 'Python 说不认识 math，因为还没导入。先敲一句 <code>import math</code>。';if(p&&p.exc==='NameError'&&/sqrt/.test(p.msg||''))return '直接写 sqrt 它找不到，要带上工具箱的名字：<code>math.sqrt(16)</code>';if(p&&p.done&&!p.exc&&/^\s*import\s+math\s*$/.test(p.src))return '+导入好了（没有任何显示就是成功）。现在用它：<code>math.sqrt(16)</code>';return null;},
+ pass:'4.0。math 里还有 <code>math.pi</code>（圆周率）、<code>math.floor()</code>（向下取整）、<code>math.ceil()</code>（向上取整）等等。'}),
+RL({ch:'模块：别人造好的工具',title:'只拿一样：from ... import',
+ teach:'<p>如果只用模块里的一两样东西，每次都写模块名有点啰嗦。可以只把需要的那一样拿出来：</p>'+pre_('from random import randint')+'<p>意思是“从 random 这个工具箱里，把 randint 拿出来”。之后直接写 <code>randint</code> 就行，不用再带 <code>random.</code>。</p><p><code>randint(1, 6)</code> 会随机给出一个 1 到 6 之间的整数（<b>两头都包含</b>，这是少数“含头也含尾”的地方），正好是掷一次骰子。每次运行结果都可能不一样。</p>',
+ goal:'从 <code>random</code> 里导入 <code>randint</code>，然后用 <code>randint(1, 6)</code> 掷一次骰子',sol:['from random import randint','randint(1, 6)'],
+ hints:['两句：先 from ... import ...，再调用 randint。','<code>from random import randint</code>，然后 <code>randint(1, 6)</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/^\s*randint\s*\(\s*1\s*,\s*6\s*\)\s*$/.test(p.src)&&/^[1-6]$/.test(p.out.trim());},
+ wrong:(r)=>{const p=r.py;if(p&&p.exc==='NameError')return 'Python 不认识 randint，因为还没把它拿出来。先敲 <code>from random import randint</code>。';if(p&&p.done&&!p.exc&&/^\s*from\s+random\s+import/.test(p.src))return '+拿出来了。现在掷骰子：<code>randint(1, 6)</code>';if(p&&p.done&&!p.exc&&/random\s*\.\s*randint/.test(p.src))return '这样也能掷，不过这一步要练的是 <code>from random import randint</code> 之后，直接写 <code>randint(1, 6)</code>。';return null;},
+ pass:'按上键把这句调出来多掷几次，每次的数都可能不同。之前猜数字游戏里写死的 <code>secret = 7</code>，换成 <code>secret = randint(1, 10)</code> 就成了真正的游戏。'}),
+RL({ch:'模块：别人造好的工具',title:'今天几号',
+ teach:'<p><code>datetime</code> 模块管日期和时间。它里面又分了几样东西，其中 <code>date</code> 管日期。问今天的日期：</p>'+pre_('import datetime\ndatetime.date.today()')+'<p>连着两个点，一层层往里找：datetime 模块里的 date，date 的 today 功能。</p><p>得到的是一个日期，可以接着取它的年、月、日：后面加 <code>.year</code>、<code>.month</code>、<code>.day</code>。</p><p>这个软件是断网的，日期是直接读你手机上的时钟。</p>',
+ goal:'导入 <code>datetime</code>，然后用 <code>datetime.date.today()</code> 看看今天的日期',sol:['import datetime','datetime.date.today()'],
+ hints:['两句：先 import datetime，再问今天。','<code>import datetime</code>，然后 <code>datetime.date.today()</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/today\s*\(\s*\)/.test(p.src)&&/datetime\.date\(\d+, \d+, \d+\)/.test(p.out);},
+ wrong:(r)=>{const p=r.py;if(p&&p.exc==='NameError')return 'Python 不认识 datetime，先导入：<code>import datetime</code>';if(p&&p.done&&!p.exc&&/^\s*import\s+datetime\s*$/.test(p.src))return '+导入好了。现在问今天的日期：<code>datetime.date.today()</code>';if(p&&p.done&&!p.exc&&/today\s*$/.test(p.src.trim()))return 'today 后面少了一对括号，不加括号它不会执行。';return null;},
+ pass:'括号里依次是年、月、日。用 <code>print(datetime.date.today())</code> 会显示成更顺眼的 年-月-日 的样子。'}),
+FL({ch:'模块：别人造好的工具',title:'自己写一个模块',file:'main.py',
+ teach:'<p>模块并不神秘：<b>任何一个 <code>.py</code> 文件都是一个模块</b>，文件名去掉 <code>.py</code> 就是模块名。</p><p>所以可以把常用的函数放在一个文件里，在别的文件里 import 进来用。程序大了之后，都是这样拆成很多文件的。</p><p>先写一个工具文件 <code>tools.py</code>：</p>'+pre_('def double(n):\n    return n * 2')+'<p>再写主程序 <code>main.py</code>：</p>'+pre_('import tools\n\nprint(tools.double(21))')+'<p>两个文件要放在<b>同一个目录</b>里。<code>import tools</code> 后面不带 <code>.py</code>。</p>',
+ goal:'写好 <code>tools.py</code> 和 <code>main.py</code> 两个文件，然后运行 <code>main.py</code>',
+ sol:['nano tools.py',{write:[PD+'/tools.py','def double(n):\n    return n * 2\n']},'nano main.py',{write:[PD+'/main.py','import tools\n\nprint(tools.double(21))\n']},'python3 main.py'],
+ solText:'<code>nano tools.py</code> 写入 double 函数并保存；<code>nano main.py</code> 写入 import 和 print 并保存；<code>python3 main.py</code>',
+ parts:sh=>[['写好 tools.py，里面有函数 double',/\bdef\s+double\s*\(/.test(rd(sh,PD+'/tools.py')||'')],['写好 main.py，里面导入了 tools',/\bimport\s+tools\b|\bfrom\s+tools\s+import\b/.test(rd(sh,PD+'/main.py')||'')],['运行 main.py',false]],
+ hints:['要写两个文件。tools.py 里只有函数的定义；main.py 里导入它并使用。','运行的是 <code>python3 main.py</code>，不是 tools.py。'],
+ check:(r)=>{const p=fp(r,'main.py');return !!p&&kw(p,/\bimport\s+tools\b|\bfrom\s+tools\s+import\b/)&&outIs(p,'42');},
+ wrong:(r,sh)=>{const p=r.py;if(r.edited&&r.saved)return null;if(p&&p.mode==='file'&&basename(p.path)==='tools.py'&&p.ok)return '+tools.py 运行了，没有报错也没有显示，因为里面只有定义。接下来写 main.py，运行的也应该是 main.py。';
+   if(p&&p.mode==='file'&&p.exc==='ModuleNotFoundError')return '找不到 tools 模块。检查 <code>tools.py</code> 这个文件在不在（用 <code>ls</code> 看），名字有没有拼错。';if(p&&p.mode==='file'&&p.exc==='AttributeError')return 'tools 里没有找到你要用的那个函数。检查 tools.py 里的函数名是不是 <code>double</code>，保存了没有。';
+   const q=fp(r,'main.py');if(q&&!kw(q,/\bimport\s+tools\b|\bfrom\s+tools\s+import\b/))return 'main.py 里要把 tools 导入进来用：<code>import tools</code>';if(q)return '应该打印出 42（21 的两倍）。检查 double 函数是不是 <code>return n * 2</code>，main.py 里是不是 <code>print(tools.double(21))</code>。';return null;},
+ pass:'42。你把一个程序拆成了两个文件。以后写的函数多了，就可以这样分门别类地放。'}),
+FL({ch:'模块：别人造好的工具',title:'pip：装别人写的包',
+ teach:'<p>标准库之外，全世界的人还写了几十万个模块放在网上，叫<b>第三方包</b>：做网站的、抓网页的、处理表格的、画图的、搞人工智能的，应有尽有。Python 这么流行，很大程度是因为这个。</p><p>安装它们用 <code>pip</code>，这是一条<b>终端命令</b>（不是 Python 语句），和 Linux 课里的 <code>apt</code> 是一个思路：</p><table><tr><td><code>pip install 包名</code></td><td>下载并安装一个包</td></tr><tr><td><code>pip list</code></td><td>看已经装了哪些包</td></tr><tr><td><code>pip uninstall 包名</code></td><td>卸载</td></tr></table><p>装好之后，在程序里 <code>import</code> 就能用。</p><p>要说明一点：这个练习软件是断网也能用的，所以它连不上网上的仓库，<b>在这里 pip 装不了新的包</b>，只能看。等你在真电脑或者 Termux 里用 Python，pip 就能正常安装了。</p>',
+ goal:'用 <code>pip list</code> 看看现在装了哪些包',sol:['pip list'],
+ hints:['pip，空格，list。这是在终端里敲的命令。','<code>pip list</code>'],
+ check:(r)=>r.code===0&&used(r,'pip')&&argsOf(r)[0]==='list'||r.code===0&&used(r,'pip3')&&argsOf(r)[0]==='list',
+ wrong:(r)=>{if((used(r,'pip')||used(r,'pip3'))&&argsOf(r)[0]==='install')return '+这就是刚才说的：这个软件断网，装不了。命令本身你没敲错，在真电脑上就是这么装的。这一步只要看看清单：<code>pip list</code>';return null;},
+ pass:'左边是包的名字，右边是版本号。现在只有最基本的几个；在真电脑上装的包多了，这个清单会很长。'}),
+
+/* ---------- 11 读写文件 ---------- */
+RL({ch:'读写文件',title:'把文件里的字读出来',files:{'notes.txt':NOTES},
+ teach:'<p>程序经常要和文件打交道：读配置、读数据、保存结果。Python 里用 <code>open()</code> 打开文件：</p>'+pre_('f = open("notes.txt")\nf.read()')+'<p><code>open</code> 给你一个“文件对象”，可以理解成一根连着文件的管子。<code>.read()</code> 把文件内容一口气全读出来，得到一个字符串。</p><p>你会在结果里看到 <code>\\n</code>：这是<b>换行符</b>，表示“这里另起一行”。交互模式把它原样显示给你看；用 print 打印时，它就会变成真正的换行。</p><p>文件是从你<b>当前所在的目录</b>找的。我在 <code>~/py</code> 里放了一个 <code>notes.txt</code>，并且帮你回到了 Python。</p><p>用完文件，应该 <code>f.close()</code> 关掉。下一步会学一种不用操心关闭的写法。</p>',
+ goal:'打开 <code>notes.txt</code>，把内容读出来看看',sol:['f = open("notes.txt")','f.read()'],
+ hints:['两句：先 open 并存进变量 f，再 f.read()。也可以连成一句。','<code>f = open("notes.txt")</code>，然后 <code>f.read()</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/\.read\s*\(\s*\)/.test(p.src)&&p.out.includes('今天学了');},
+ wrong:(r)=>{const p=r.py;if(p&&p.done&&!p.exc&&/open\s*\(/.test(p.src)&&!/read/.test(p.src)&&!p.out.trim())return '+文件打开了，存在 f 里。现在读它：<code>f.read()</code>';if(p&&p.done&&!p.exc&&/\.read\s*\(\s*\)/.test(p.src)&&/^''$/.test(p.out.trim()))return '+读出来是空的。这是因为同一个 f 已经读过一次，读到头了。重新打开再读：先 <code>f = open("notes.txt")</code>，再 <code>f.read()</code>';return null;},
+ pass:'两行内容，中间和结尾的 <code>\\n</code> 是换行。试试 <code>print(open("notes.txt").read())</code>，看到的就是正常的两行了。'}),
+FL({ch:'读写文件',title:'with：用完自动关',file:'read.py',files:{'notes.txt':NOTES},
+ teach:'<p>打开的文件用完要关，但人总会忘。Python 有个专门的写法，<b>缩进的那一段执行完，文件自动关掉</b>：</p>'+pre_('with open("notes.txt") as f:\n    for line in f:\n        print(line.strip())')+'<p><code>with ... as f:</code> 的意思是“打开这个文件，在下面这段里管它叫 f”。这是读写文件的标准写法，以后都这么写。</p><p>里面的 <code>for line in f</code> 是<b>一行一行</b>地读：文件对象可以直接遍历，每轮拿到一行。文件很大的时候，这比一口气 read 全部要好。</p><p>每一行末尾都带着一个换行符，而 print 自己还会再换一次行，所以用 <code>.strip()</code> 把行尾的换行去掉，不然会多出空行。</p>',
+ goal:'新建 <code>read.py</code>，写入上面的程序，运行它把 <code>notes.txt</code> 一行行打印出来',
+ sol:wr('read.py','with open("notes.txt") as f:\n    for line in f:\n        print(line.strip())\n'),solText:'<code>nano read.py</code> 写入上面三行，保存退出，<code>python3 read.py</code>',
+ hints:['三层：with 顶格，for 缩进 4 格，print 缩进 8 格。','<code>with open("notes.txt") as f:</code>，别漏了 as f 和冒号。'],
+ check:(r)=>{const p=fp(r,'read.py');return !!p&&kw(p,/\bwith\s+open\s*\(/)&&same(outLines(p),['今天学了 Python','明天继续加油']);},
+ wrong:(r,sh)=>{const p=r.py;if(p&&p.mode==='file'&&p.exc==='FileNotFoundError')return '找不到 notes.txt。检查引号里的文件名有没有拼错；也可以用 <code>ls</code> 看看它在不在当前目录。';const q=fp(r,'read.py');if(!q)return null;if(!kw(q,/\bwith\s+open\s*\(/))return '这一步要用 <code>with open(...) as f:</code> 这种写法。';return '应该正好打印出 notes.txt 里的两行。对照例子检查一下。';},
+ pass:'两行都读出来了，文件也已经自动关好。'}),
+FL({ch:'读写文件',title:'往文件里写',file:'write.py',
+ teach:'<p><code>open</code> 默认是“只读”。想写文件，要在文件名后面加一个<b>模式</b>：</p><table><tr><td><code>"r"</code></td><td>读（默认，不写就是它）</td></tr><tr><td><code>"w"</code></td><td>写：文件不存在就新建；<b>存在就先清空</b></td></tr><tr><td><code>"a"</code></td><td>追加：在原有内容后面接着写</td></tr></table>'+pre_(String.raw`with open("diary.txt", "w") as f:
+    f.write("今天很开心\n")`)+'<p><code>.write()</code> 把一段文字写进文件。它不像 print 那样自动换行，所以要自己在末尾加上 <code>\\n</code>。<code>\\n</code> 是反斜杠加字母 n，反斜杠在符号键盘里，和除号的斜杠方向相反。</p><p><b>小心 <code>"w"</code></b>：它和终端里的 <code>&gt;</code> 一样，会不打招呼地清空原有内容。</p>',
+ goal:'新建 <code>write.py</code>，让它往 <code>diary.txt</code> 里写一行字（内容随你）。运行后用 <code>cat diary.txt</code> 可以看到结果',
+ sol:wr('write.py',String.raw`with open("diary.txt", "w") as f:
+    f.write("今天很开心\n")
+`),solText:'<code>nano write.py</code> 写入上面两行，保存退出，<code>python3 write.py</code>',
+ hints:['open 里两个参数：文件名和 "w"。下面缩进一行 f.write(...)。','<code>with open("diary.txt", "w") as f:</code> 然后缩进 <code>f.write("今天很开心\\n")</code>'],
+ check:(r,sh)=>{const p=fp(r,'write.py');const s=rd(sh,PD+'/diary.txt');return !!p&&/["']w["']/.test(p.src)&&typeof s==='string'&&s.trim().length>0;},
+ wrong:(r,sh)=>{const p=r.py;if(p&&p.mode==='file'&&p.exc==='UnsupportedOperation')return '文件是用“只读”方式打开的，所以不让写。在文件名后面加上模式 <code>"w"</code>。';const q=fp(r,'write.py');if(!q)return null;const s=rd(sh,PD+'/diary.txt');if(s===null)return '程序跑完了，但没有生成 <code>diary.txt</code>。检查 open 里的文件名和 <code>"w"</code>。';if(!s.trim())return 'diary.txt 建出来了，但里面是空的。with 下面要有一句缩进的 <code>f.write("...")</code>。';return '这一步要用 <code>"w"</code> 模式打开文件。';},
+ pass:'程序自己没显示任何东西，但文件已经写好了。敲 <code>cat diary.txt</code> 看看。Linux 课学的命令和 Python 在这里接上了：它们操作的是同一批文件。'}),
+FL({ch:'读写文件',title:'接着往后写',file:'more.py',files:{'diary.txt':'今天很开心\n'},
+ teach:'<p>如果再用 <code>"w"</code> 写一次，之前的内容就没了。想在原有内容的后面<b>接着写</b>，用追加模式 <code>"a"</code>（append）：</p>'+pre_(String.raw`with open("diary.txt", "a") as f:
+    f.write("又学会了写文件\n")`)+'<p>对应终端里的 <code>&gt;&gt;</code>。日志、记账、日记这类“只增不改”的东西，都用追加。</p><p>现在 <code>diary.txt</code> 里已经有一行内容了。</p>',
+ goal:'新建 <code>more.py</code>，用追加模式往 <code>diary.txt</code> 再写一行。写完后原来那行要还在',
+ sol:wr('more.py',String.raw`with open("diary.txt", "a") as f:
+    f.write("又学会了写文件\n")
+`),solText:'<code>nano more.py</code> 写入上面两行，保存退出，<code>python3 more.py</code>',
+ hints:['和上一步几乎一样，只是模式从 "w" 换成 "a"。','<code>with open("diary.txt", "a") as f:</code>'],
+ check:(r,sh)=>{const p=fp(r,'more.py');const s=rd(sh,PD+'/diary.txt')||'';return !!p&&/["']a["']/.test(p.src)&&lines(s).filter(l=>l.trim()).length>=2;},
+ wrong:(r,sh)=>{const q=fp(r,'more.py');if(!q)return null;const s=rd(sh,PD+'/diary.txt')||'';const n=lines(s).filter(l=>l.trim()).length;if(/["']w["']/.test(q.src))return '你用的是 <code>"w"</code>，它把原来的内容清空了，现在文件里只剩新写的。点右上角“帮助”里的“重来这一步”把日记恢复，然后把模式改成 <code>"a"</code>。';if(n<2)return 'diary.txt 里现在不到两行。检查是不是用 <code>"a"</code> 模式打开、有没有 <code>f.write(...)</code>，写的内容末尾有没有 <code>\\n</code>。';return '这一步要用 <code>"a"</code> 模式。';},
+ pass:'敲 <code>cat diary.txt</code> 看看，两行都在。每运行一次 more.py，就会再多一行。'}),
+RL({ch:'读写文件',title:'在 Python 里看目录',files:{'notes.txt':NOTES},
+ teach:'<p>Linux 课里的 <code>ls</code>、<code>pwd</code>、<code>mkdir</code>，在 Python 里也有对应的函数，都在 <code>os</code> 模块里（os 是 operating system，操作系统）：</p><table><tr><td><code>os.getcwd()</code></td><td>现在在哪个目录（相当于 pwd）</td></tr><tr><td><code>os.listdir(".")</code></td><td>列出目录里的东西（相当于 ls）</td></tr><tr><td><code>os.path.exists("a.txt")</code></td><td>这个文件或目录存在吗</td></tr><tr><td><code>os.mkdir("新目录")</code></td><td>建目录</td></tr><tr><td><code>os.remove("a.txt")</code></td><td>删文件</td></tr></table><p><code>"."</code> 还是那个意思：当前目录。</p><p>这样程序就能自己去查看、整理文件，批量改名、批量整理照片这类活，都是这么干的。</p>',
+ goal:'导入 <code>os</code>，用 <code>os.listdir(".")</code> 列出当前目录里的东西',sol:['import os','os.listdir(".")'],
+ hints:['两句：先 import os，再调用 listdir。','<code>import os</code>，然后 <code>os.listdir(".")</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/listdir\s*\(/.test(p.src)&&/^\[/.test(p.out.trim())&&p.out.includes('notes.txt');},
+ wrong:(r)=>{const p=r.py;if(p&&p.exc==='NameError')return 'Python 不认识 os，先导入：<code>import os</code>';if(p&&p.done&&!p.exc&&/^\s*import\s+os\s*$/.test(p.src))return '+导入好了。现在列目录：<code>os.listdir(".")</code>';return null;},
+ pass:'得到的是一个列表，里面每一项是一个文件名。既然是列表，就能用 for 循环挨个处理。'}),
+
+/* ---------- 12 出错与排查 ---------- */
+FL({ch:'出错了怎么办',title:'读懂报错，找到毛病',file:'bug.py',files:{'bug.py':'names = ["小窝", "小猫", "小狗"]\nfor i in range(4):\n    print(names[i])\n'},
+ teach:'<p>程序出错时 Python 打印的那几行叫 <b>Traceback</b>（回溯），是找毛病最重要的线索。读它有固定的顺序：</p><p>1. <b>先看最后一行</b>：错误的种类，加上原因。</p><p>2. <b>再往上找 <code>line</code> 后面的数字</b>：错在文件的第几行。它下面还会把那一行代码原样贴出来。</p><p>3. 回到文件里，盯着那一行想：为什么会这样？</p><p>我在 <code>~/py</code> 里放了一个有毛病的程序 <code>bug.py</code>，它想把三个名字打印出来。先 <code>cat bug.py</code> 看看，再运行它，读报错，然后把它修好。</p><p>提醒：有时程序会先正常输出一些东西再出错，这本身也是线索，说明前面那几轮没问题。</p>',
+ goal:'运行 <code>bug.py</code> 看报错，然后用 nano 把它改对，让它正好打印出三个名字、不再报错',
+ sol:['python3 bug.py','nano bug.py',{write:[PD+'/bug.py','names = ["小窝", "小猫", "小狗"]\nfor i in range(3):\n    print(names[i])\n']},'python3 bug.py'],
+ solText:'<code>python3 bug.py</code> 看报错；<code>nano bug.py</code> 把 <code>range(4)</code> 改成 <code>range(3)</code>，保存退出；再 <code>python3 bug.py</code>',
+ hints:['报错是 IndexError，下标超出范围。列表有 3 项，下标只有 0、1、2，可循环转了几轮？','把 <code>range(4)</code> 改成 <code>range(3)</code>；或者干脆改成 <code>for n in names:</code> 直接遍历。'],
+ check:(r)=>{const p=fp(r,'bug.py');return !!p&&same(outLines(p),['小窝','小猫','小狗']);},
+ wrong:(r)=>{const p=r.py;if(p&&p.mode==='file'&&basename(p.path)==='bug.py'&&p.exc==='IndexError')return '+这就是要你读的报错。最后一行：<code>IndexError: list index out of range</code>，下标超出了列表的范围。上面写着 <code>line 3</code>，贴出来的是 <code>print(names[i])</code>。而且出错前它已经打印了三个名字，说明前三轮没事，是第四轮出的问题。现在用 <code>nano bug.py</code> 去改。';
+   const q=fp(r,'bug.py');if(q)return '不报错了，但打印出来的不是正好那三个名字。应该是小窝、小猫、小狗各一行。';return null;},
+ pass:'修好了。列表只有 3 项，循环却转了 4 轮，第 4 轮去取 <code>names[3]</code> 就越界了。刚才的过程就是调试的全部：看最后一行知道是什么错，看行号知道在哪，再想为什么。'}),
+FL({ch:'出错了怎么办',title:'try：出错了也别崩',file:'safe.py',
+ teach:'<p>有些错不是你写错了，而是防不住的：让用户输入数字，他偏要打字母，<code>int()</code> 就会报 ValueError，整个程序当场崩掉。</p><p>对这种<b>预料得到的意外</b>，可以提前准备好对策：</p>'+pre_('try:\n    num = int(input("输入一个数字："))\n    print(num * 2)\nexcept ValueError:\n    print("这不是数字")')+'<p><code>try</code>（尝试）下面放可能出错的代码。如果一切顺利，<code>except</code> 那段就被跳过。</p><p>如果 try 里面出了 <code>ValueError</code>，Python 不会崩溃，而是立刻跳到 <code>except ValueError:</code> 下面，执行那里的代码，然后程序接着往下走。</p><p><code>except</code>（除了、例外）要和 try 对齐。</p>',
+ goal:'新建 <code>safe.py</code>，写入上面的程序。运行它，故意输入一个<b>不是数字</b>的东西，比如 <code>abc</code>',
+ sol:wr('safe.py','try:\n    num = int(input("输入一个数字："))\n    print(num * 2)\nexcept ValueError:\n    print("这不是数字")\n','python3 safe.py','abc'),solText:'<code>nano safe.py</code> 写入上面五行，保存退出，<code>python3 safe.py</code>，输入 <code>abc</code>',
+ hints:['try 和 except 顶格对齐，它们下面的代码各自缩进 4 格。','运行后在提示语后面输入字母，看它是不是不再崩溃。'],
+ check:(r,sh)=>{const p=fp(r,'safe.py');if(!p||!kw(p,/\btry\s*:/)||!kw(p,/\bexcept\b/))return false;const a=dry(sh,'safe.py',['abc']),b=dry(sh,'safe.py',['21']);return okDry(a)&&okDry(b)&&b.out.includes('42')&&a.out!==b.out&&p.inputs.length>0&&!/^-?\d+$/.test(p.inputs[0].trim());},
+ wrong:(r,sh)=>{const p=r.py;if(p&&p.mode==='file'&&basename(p.path)==='safe.py'&&p.exc==='ValueError')return '程序还是因为 ValueError 崩了，说明 <code>int(input(...))</code> 那一行没有被放在 <code>try:</code> 下面，或者 except 后面写的不是 <code>ValueError</code>。';
+   const q=fp(r,'safe.py');if(!q)return null;if(!kw(q,/\btry\s*:/)||!kw(q,/\bexcept\b/))return '程序里要有 <code>try:</code> 和 <code>except ValueError:</code> 两段。';
+   const a=dry(sh,'safe.py',['abc']),b=dry(sh,'safe.py',['21']);if(!okDry(a))return '我用 abc 试了你的程序，它还是崩了（'+pyEsc(a.exc)+'）。检查 except 后面是不是 <code>ValueError</code>。';if(!okDry(b)||!b.out.includes('42'))return '我用 21 试了你的程序，应该打印出 42。try 里面要有 <code>print(num * 2)</code>。';
+   if(/^-?\d+$/.test((q.inputs[0]||'').trim()))return '+程序写对了。不过你刚才输入的是个正经数字，没看到 except 起作用。再运行一次，这次故意输入 <code>abc</code>。';return null;},
+ pass:'输入了字母，程序没有崩，而是平静地说了一句话。这就是 try 的作用：把“出错”变成“另一种情况”来处理。'}),
+FL({ch:'出错了怎么办',title:'接住指定的那种错',file:'div.py',
+ teach:'<p>except 后面写的错误种类，就是“我只接这一种”。可以写好几个 except，分别应对不同的错：</p>'+pre_('try:\n    a = int(input("被除数："))\n    b = int(input("除数："))\n    print(a / b)\nexcept ValueError:\n    print("请输入整数")\nexcept ZeroDivisionError:\n    print("除数不能是 0")')+'<p>哪种错发生了，就走哪个 except。</p><p>你可能会想：干脆只写一个光秃秃的 <code>except:</code>，把所有错都接住不就行了？<b>不要这样做</b>。那样连你自己写错的地方（比如变量名拼错）也会被悄悄吞掉，程序不报错、也不干活，你根本不知道哪里出了问题。只接你预料到的、知道怎么处理的错。</p>',
+ goal:'新建 <code>div.py</code>，写入上面的程序。运行它，故意让除数是 <code>0</code>',
+ sol:wr('div.py','try:\n    a = int(input("被除数："))\n    b = int(input("除数："))\n    print(a / b)\nexcept ValueError:\n    print("请输入整数")\nexcept ZeroDivisionError:\n    print("除数不能是 0")\n','python3 div.py','10','0'),solText:'<code>nano div.py</code> 写入上面八行，保存退出，<code>python3 div.py</code>，先输入 10，再输入 0',
+ hints:['两个 except 都顶格，和 try 对齐。','ZeroDivisionError 的大小写要一模一样：Z、D、E 大写。'],
+ check:(r,sh)=>{const p=fp(r,'div.py');if(!p||!kw(p,/\bexcept\s+ZeroDivisionError\b/))return false;const a=dry(sh,'div.py',['10','0']),b=dry(sh,'div.py',['10','4']),c=dry(sh,'div.py',['x']);return [a,b,c].every(okDry)&&b.out.includes('2.5')&&a.out!==c.out&&p.inputs.length>=2&&Number(p.inputs[1])===0;},
+ wrong:(r,sh)=>{const p=r.py;if(p&&p.mode==='file'&&basename(p.path)==='div.py'&&p.exc==='ZeroDivisionError')return '程序因为除以 0 崩了，说明这种错没被接住。加上 <code>except ZeroDivisionError:</code> 这一段，注意拼写和大小写。';
+   const q=fp(r,'div.py');if(!q)return null;if(!kw(q,/\bexcept\s+ZeroDivisionError\b/))return '程序里要有专门接除零错误的一段：<code>except ZeroDivisionError:</code>';
+   const a=dry(sh,'div.py',['10','0']),b=dry(sh,'div.py',['10','4']),c=dry(sh,'div.py',['x']);if(!okDry(a))return '我用 10 和 0 试了你的程序，它还是崩了。';if(!okDry(c))return '我输入了字母 x 去试，程序崩了。还要有 <code>except ValueError:</code> 这一段。';if(!okDry(b)||!b.out.includes('2.5'))return '我用 10 和 4 试了你的程序，应该打印出 2.5。';if(a.out===c.out)return '除以 0 和输入字母，现在说的是同一句话。两个 except 下面各写一句不同的提示。';
+   return '+程序写对了。再运行一次，这次第二个数输入 <code>0</code>，看看除零错误被接住的样子。';},
+ pass:'除以 0 也没崩。我另外试了正常的数和输入字母的情况，三条路都走得通。'}),
+FL({ch:'出错了怎么办',title:'raise：自己喊停',file:'check.py',
+ teach:'<p>错误不光能接，还能<b>自己主动抛出</b>。当你的函数收到了不合理的东西，与其硬着头皮算出一个荒唐的结果，不如直接喊停，告诉调用的人“你给的东西不对”：</p>'+pre_('def set_age(age):\n    if age < 0:\n        raise ValueError("年龄不能是负数")\n    return age\n\nprint(set_age(18))')+'<p><code>raise</code>（举起、抛出）后面跟错误的种类，括号里写原因。执行到 raise，函数立刻中断，这个错就像 Python 自己报的错一样往外冒；调用的人可以用 try/except 接住它，不接程序就停下并显示 Traceback。</p><p>“早点出错、把话说清楚”比“带着错的数据继续跑”要好得多，后者出的问题更难找。</p>',
+ goal:'新建 <code>check.py</code>，写入上面的程序并运行',
+ sol:wr('check.py','def set_age(age):\n    if age < 0:\n        raise ValueError("年龄不能是负数")\n    return age\n\nprint(set_age(18))\n'),solText:'<code>nano check.py</code> 写入上面的内容，保存退出，<code>python3 check.py</code>',
+ hints:['raise 那一行在 if 里面，缩进 8 格；return 和 if 对齐，缩进 4 格。','<code>raise ValueError("年龄不能是负数")</code>'],
+ check:(r,sh)=>{const p=fp(r,'check.py');return !!p&&kw(p,/\braise\b/)&&p.out.trim().length>0&&fv(sh,'set_age(5)')===5&&fv(sh,'set_age(0)')===0&&PY.exc(sh,'set_age(-1)','file')==='ValueError';},
+ wrong:(r,sh)=>{const p=r.py;if(p&&p.mode==='file'&&basename(p.path)==='check.py'&&p.exc==='ValueError'&&/\braise\b/.test(p.src))return '+你的 raise 起作用了：这个 ValueError 是你自己抛出来的。不过这一步文件最后调用时要给一个正常的年龄，比如 <code>print(set_age(18))</code>，让程序能正常跑完。';
+   const q=fp(r,'check.py');if(!q)return null;if(fv(sh,'callable(set_age)')!==true)return '还没有定义名叫 <code>set_age</code> 的函数。';if(!kw(q,/\braise\b/))return '函数里还没有用 <code>raise</code>。';
+   const e=PY.exc(sh,'set_age(-1)','file');if(!e)return '我试着调用了 <code>set_age(-1)</code>，它没有报错。年龄小于 0 时要 raise。';if(e!=='ValueError')return '我试着调用了 <code>set_age(-1)</code>，抛出的是 '+pyEsc(e)+'，这一步要抛 <code>ValueError</code>。';
+   if(fv(sh,'set_age(5)')!==5)return '我试着调用了 <code>set_age(5)</code>，应该原样得到 5。检查 <code>return age</code> 是不是和 if 对齐（不能缩进到 if 里面）。';if(fv(sh,'set_age(0)')!==0)return '我试着调用了 <code>set_age(0)</code>，0 岁是合理的，不该报错。条件写 <code>age &lt; 0</code>。';return '最后要调用一次并把结果 print 出来。';},
+ pass:'我试了 5、0 和 -1：正常的年龄原样返回，负数被你的 raise 拦下了。你可以把最后一行改成 <code>print(set_age(-3))</code> 运行一下，看看自己抛出来的报错长什么样。'}),
+
+/* ---------- 13 类和对象 ---------- */
+FL({ch:'类和对象',title:'类：自己定义一种东西',file:'cat.py',
+ teach:'<p>到现在你用过整数、字符串、列表、字典这些类型。Python 还允许你<b>定义自己的类型</b>，把“一种东西有哪些信息、能做哪些事”打包在一起。这种自定义的类型叫<b>类</b>（class）。</p>'+pre_('class Cat:\n    def __init__(self, name):\n        self.name = name\n\nc = Cat("咪咪")\nprint(c.name)')+'<p><b>类</b>是图纸，<b>对象</b>是照着图纸造出来的实物。<code>Cat</code> 是“猫”这个概念；<code>Cat("咪咪")</code> 造出一只具体的猫，存进变量 c。</p><p><code>__init__</code> 是个特殊的函数，前后各<b>两个下划线</b>。每造一只新猫，它就自动执行一次，用来给这只猫设置初始信息。</p><p><code>self</code> 指“正在被造的这一只”。<code>self.name = name</code> 的意思是：把递进来的名字，记在这只猫自己身上。调用时不用管 self，Python 会自动填，你只给后面的参数。</p><p>类名的习惯是首字母大写。</p>',
+ goal:'新建 <code>cat.py</code>，写入上面的程序并运行',
+ sol:wr('cat.py',CAT1),solText:'<code>nano cat.py</code> 写入上面的内容，保存退出，<code>python3 cat.py</code>',
+ hints:['三层缩进：class 顶格，def 缩进 4 格，self.name 那行缩进 8 格。后两行顶格。','<code>__init__</code> 是 init 前后各两个下划线，一共四个。'],
+ check:(r,sh)=>{const p=fp(r,'cat.py');return !!p&&kw(p,/\bclass\s+Cat\b/)&&p.out.trim().length>0&&fv(sh,'Cat("测试").name')==='测试';},
+ wrong:(r,sh)=>{const p=r.py;if(p&&p.mode==='file'&&p.exc==='TypeError'&&/takes no arguments/.test(p.msg||''))return '报错说 Cat 不接收参数，这说明 <code>__init__</code> 没有被认出来。检查它的拼写：init 前面两个下划线、后面两个下划线，而且这一行要缩进在 class 里面。';
+   const q=fp(r,'cat.py');if(!q)return null;if(!kw(q,/\bclass\s+Cat\b/))return '还没有定义名叫 <code>Cat</code> 的类（C 大写）。';if(PY.exc(sh,'Cat("测试")','file'))return '我试着造一只猫 <code>Cat("测试")</code>，出错了。检查 <code>def __init__(self, name):</code> 这一行。';if(fv(sh,'Cat("测试").name')!=='测试')return '我造了一只叫“测试”的猫，但它身上的 name 不是“测试”。<code>__init__</code> 里要写 <code>self.name = name</code>。';return '最后要造一只猫，并把它的名字 print 出来。';},
+ pass:'你定义了一种新的东西，还造了一只。<code>c.name</code> 里的点，和 <code>word.upper()</code> 里的点是同一个意思：“它身上的”。'}),
+FL({ch:'类和对象',title:'方法：让它会做事',file:'cat.py',files:{'cat.py':CAT1},
+ teach:'<p>对象身上除了能记信息（叫<b>属性</b>，比如 name），还能有自己会做的事（叫<b>方法</b>）。方法就是写在类里面的函数：</p>'+pre_('class Cat:\n    def __init__(self, name):\n        self.name = name\n\n    def meow(self):\n        print(self.name + "：喵")\n\nc = Cat("咪咪")\nc.meow()')+'<p>方法的第一个参数永远是 <code>self</code>，靠它才能拿到这只猫自己的信息（<code>self.name</code>）。</p><p>调用时写 <code>c.meow()</code>：让 c 这只猫叫一声。括号里是空的，self 由 Python 自动填成 c。</p><p>现在回头看 <code>"abc".upper()</code>、<code>fruits.append(...)</code>：字符串、列表本身就是 Python 写好的类，你一直在用它们的方法。</p>',
+ goal:'打开 <code>cat.py</code>，给 Cat 加一个方法 <code>meow</code>，然后让一只猫叫一声',
+ sol:wr('cat.py','class Cat:\n    def __init__(self, name):\n        self.name = name\n\n    def meow(self):\n        print(self.name + "：喵")\n\nc = Cat("咪咪")\nc.meow()\n'),solText:'<code>nano cat.py</code>，在类里加上 <code>def meow(self):</code> 和它下面的 print，最后一行改成 <code>c.meow()</code>，保存退出，<code>python3 cat.py</code>',
+ hints:['meow 的定义要缩进在 class 里面（和 __init__ 对齐），括号里要有 self。','最后调用写 <code>c.meow()</code>。'],
+ check:(r,sh)=>{const p=fp(r,'cat.py');return !!p&&fv(sh,'callable(Cat.meow)')===true&&p.out.trim().length>0&&!PY.exc(sh,'Cat("测试").meow()','file')&&/\.meow\s*\(\s*\)/.test(noStr(p.src));},
+ wrong:(r,sh)=>{const p=r.py;if(p&&p.mode==='file'&&p.exc==='TypeError'&&/positional argument/.test(p.msg||''))return '报错说参数个数对不上。多半是定义方法时括号里漏了 <code>self</code>：要写成 <code>def meow(self):</code>';if(p&&p.mode==='file'&&p.exc==='AttributeError')return 'Python 说猫身上没有 meow。检查 <code>def meow(self):</code> 是不是缩进在 class 里面（前面 4 格），名字有没有拼错。';
+   const q=fp(r,'cat.py');if(!q)return null;if(fv(sh,'callable(Cat.meow)')!==true)return 'Cat 里还没有 <code>meow</code> 这个方法。';if(!/\.meow\s*\(\s*\)/.test(noStr(q.src)))return '方法定义好了，但没有调用。在最后加一行 <code>c.meow()</code>。';return '调用 meow 时应该打印出点什么。';},
+ pass:'猫会叫了。属性是“它有什么”，方法是“它会什么”，类就是把这两样打包在一起。'}),
+FL({ch:'类和对象',title:'每个对象各管各的',file:'account.py',
+ teach:'<p>同一个类可以造出很多个对象，它们<b>各有各的属性，互不影响</b>。方法里通过 self 改的，只是“这一个”的属性：</p>'+pre_('class Account:\n    def __init__(self, balance):\n        self.balance = balance\n\n    def deposit(self, amount):\n        self.balance = self.balance + amount\n\na = Account(100)\nb = Account(500)\na.deposit(50)\nprint(a.balance)\nprint(b.balance)')+'<p>Account 是账户，balance 是余额，deposit 是存钱。</p><p>a 和 b 是两个独立的账户。往 a 里存 50，只有 a 的余额变了，b 的不动。</p><p>方法除了 self，还可以有别的参数：<code>deposit(self, amount)</code>，调用时写 <code>a.deposit(50)</code>，50 给的是 amount。</p>',
+ goal:'新建 <code>account.py</code>，写入上面的程序并运行',
+ sol:wr('account.py','class Account:\n    def __init__(self, balance):\n        self.balance = balance\n\n    def deposit(self, amount):\n        self.balance = self.balance + amount\n\na = Account(100)\nb = Account(500)\na.deposit(50)\nprint(a.balance)\nprint(b.balance)\n'),solText:'<code>nano account.py</code> 写入上面的内容，保存退出，<code>python3 account.py</code>',
+ hints:['类里面两个方法，都缩进 4 格，它们里面的代码缩进 8 格。','<code>self.balance = self.balance + amount</code>，三处都别漏了 self.'],
+ check:(r,sh)=>{const p=fp(r,'account.py');return !!p&&p.out.trim().length>0&&fv(sh,'(lambda x: (x.deposit(50), x.balance)[1])(Account(100))')===150&&fv(sh,'(lambda x, y: (x.deposit(7), y.balance)[1])(Account(1), Account(2))')===2;},
+ wrong:(r,sh)=>{const q=fp(r,'account.py');if(!q)return null;if(PY.exc(sh,'Account(100)','file'))return '我试着建一个账户 <code>Account(100)</code>，出错了。检查类名和 <code>__init__(self, balance)</code>。';if(fv(sh,'Account(100).balance')!==100)return '我建了一个余额 100 的账户，但它的 balance 不是 100。<code>__init__</code> 里要写 <code>self.balance = balance</code>。';
+   if(PY.exc(sh,'Account(100).deposit(50)','file'))return '我试着往账户里存 50，出错了。检查 <code>def deposit(self, amount):</code> 这个方法。';return '我往一个余额 100 的账户里存了 50，余额应该变成 150，现在不对。deposit 里要写 <code>self.balance = self.balance + amount</code>，注意都带着 <code>self.</code>。';},
+ pass:'150 和 500：a 存了钱，b 纹丝不动。'}),
+FL({ch:'类和对象',title:'继承：在别人的基础上改',file:'animal.py',
+ teach:'<p>猫和狗有很多共同点：都有名字，都会叫。把共同的部分写在一个“<b>父类</b>”里，其他类<b>继承</b>它，就自动拥有了父类的全部属性和方法，只需要写自己不一样的地方：</p>'+pre_('class Animal:\n    def __init__(self, name):\n        self.name = name\n\n    def speak(self):\n        print(self.name + "发出了声音")\n\nclass Dog(Animal):\n    def speak(self):\n        print(self.name + "：汪")\n\nd = Dog("旺财")\nd.speak()')+'<p><code>class Dog(Animal):</code> 括号里写的就是父类：狗是一种动物。</p><p>Dog 里没有写 <code>__init__</code>，但它从 Animal 那里继承来了，所以照样能 <code>Dog("旺财")</code>。</p><p>Dog 自己又写了一个 <code>speak</code>，和父类的同名。这时用的是<b>自己的</b>，父类那个被盖住了。这叫<b>重写</b>。</p>',
+ goal:'新建 <code>animal.py</code>，写入上面的程序并运行',
+ sol:wr('animal.py','class Animal:\n    def __init__(self, name):\n        self.name = name\n\n    def speak(self):\n        print(self.name + "发出了声音")\n\nclass Dog(Animal):\n    def speak(self):\n        print(self.name + "：汪")\n\nd = Dog("旺财")\nd.speak()\n'),solText:'<code>nano animal.py</code> 写入上面的内容，保存退出，<code>python3 animal.py</code>',
+ hints:['两个 class 都顶格。第二个写成 <code>class Dog(Animal):</code>。','写完 Animal 的最后一行后，点两次“减缩进”回到最左边，再写 class Dog。'],
+ check:(r,sh)=>{const p=fp(r,'animal.py');return !!p&&p.out.trim().length>0&&fv(sh,'issubclass(Dog, Animal) and Dog is not Animal')===true&&fv(sh,'Dog("测试").name')==='测试'&&fv(sh,'Dog.speak is not Animal.speak')===true;},
+ wrong:(r,sh)=>{const q=fp(r,'animal.py');if(!q)return null;if(fv(sh,'callable(Animal)')!==true)return '还没有定义 <code>Animal</code> 这个类。';if(fv(sh,'callable(Dog)')!==true)return '还没有定义 <code>Dog</code> 这个类。检查 <code>class Dog(Animal):</code> 是不是顶格写的；如果缩进了，它就成了 Animal 里面的东西。';
+   if(fv(sh,'issubclass(Dog, Animal)')!==true)return 'Dog 现在和 Animal 没有关系。要让它继承，写成 <code>class Dog(Animal):</code>';if(fv(sh,'Dog.speak is not Animal.speak')!==true)return 'Dog 继承了 Animal，但还没有自己的 speak。在 Dog 里重写一个 <code>def speak(self):</code>。';if(fv(sh,'Dog("测试").name')!=='测试')return '我造了一只叫“测试”的狗，但它的 name 不对。检查 Animal 的 <code>__init__</code>。';return '最后要造一只狗并让它 speak。';},
+ pass:'旺财叫的是“汪”，用的是 Dog 自己的 speak；而它的名字，是靠从 Animal 继承来的 __init__ 记下的。'}),
+FL({ch:'类和对象',title:'让它打印出来好看',file:'book.py',
+ teach:'<p>直接 print 一个自己造的对象，会得到一串 <code>&lt;__main__.Book object at 0x...&gt;</code> 这样的东西，那是它在内存里的门牌号，没人看得懂。</p><p>给类加一个 <code>__str__</code> 方法（又是前后各两个下划线），就能规定“<b>把它变成文字时长什么样</b>”：</p>'+pre_('class Book:\n    def __init__(self, title, price):\n        self.title = title\n        self.price = price\n\n    def __str__(self):\n        return f"《{self.title}》{self.price}元"\n\nb = Book("小王子", 30)\nprint(b)')+'<p>注意 <code>__str__</code> 是 <b>return</b> 一个字符串，不是 print。print 一个对象时，Python 会自动去调用它的 <code>__str__</code>，把拿到的文字显示出来。</p><p>像 <code>__init__</code>、<code>__str__</code> 这种两头带双下划线的方法，都是 Python 约定好、在特定时刻<b>自动调用</b>的，不用你自己去喊。</p>',
+ goal:'新建 <code>book.py</code>，写入上面的程序并运行',
+ sol:wr('book.py','class Book:\n    def __init__(self, title, price):\n        self.title = title\n        self.price = price\n\n    def __str__(self):\n        return f"《{self.title}》{self.price}元"\n\nb = Book("小王子", 30)\nprint(b)\n'),solText:'<code>nano book.py</code> 写入上面的内容，保存退出，<code>python3 book.py</code>',
+ hints:['__str__ 里用 return，返回一个 f-string。','<code>def __str__(self):</code> 下面是 <code>return f"《{self.title}》{self.price}元"</code>'],
+ check:(r,sh)=>{const p=fp(r,'book.py');const s=fv(sh,'str(Book("测试书", 12))');return !!p&&kw(p,/__str__/)&&p.out.trim().length>0&&!/object at 0x/.test(p.out)&&typeof s==='string'&&s.includes('测试书')&&s.includes('12');},
+ wrong:(r,sh)=>{const p=r.py;if(p&&p.mode==='file'&&p.exc==='TypeError'&&/__str__ returned non-string/.test(p.msg||''))return '<code>__str__</code> 没有交出文字。它里面要用 <code>return</code> 返回一个字符串，不是 print。';
+   const q=fp(r,'book.py');if(!q)return null;if(/object at 0x/.test(q.out))return '打印出来的还是 <code>object at 0x...</code> 那串门牌号，说明 <code>__str__</code> 没被认出来。检查拼写（前后各两个下划线），以及它是不是缩进在 class 里面。';
+   if(PY.exc(sh,'Book("测试书", 12)','file'))return '我试着造一本书 <code>Book("测试书", 12)</code>，出错了。<code>__init__</code> 要接收书名和价格两个参数。';return '我造了一本叫“测试书”、12 元的书，把它变成文字后，里面应该带着书名和价格。<code>__str__</code> 里要用到 <code>self.title</code> 和 <code>self.price</code>。';},
+ pass:'打印出来是你规定的样子了。'}),
+
+/* ---------- 14 进阶写法 ---------- */
+RL({ch:'更地道的写法',title:'列表推导式：一行造列表',
+ teach:'<p>“根据一组数据，造出一个新列表”是极常见的需求。按之前学的写法，要先建空列表，再循环，再 append，至少三行。Python 有个一行搞定的写法，叫<b>列表推导式</b>：</p>'+pre_('[n * 2 for n in range(5)]')+'<p>读法是从中间往两边：<code>for n in range(5)</code>，把 0 到 4 一个个拿出来叫 n；最前面的 <code>n * 2</code> 是“对每个 n 做什么”；外面的方括号表示结果收集成一个列表。所以得到 <code>[0, 2, 4, 6, 8]</code>。</p><p>格式：<code>[对每一项做的事 for 每一项 in 一组东西]</code></p><p>这是 Python 很有代表性的写法，看别人的代码时到处都是。我已经帮你回到 Python 里了。</p>',
+ goal:'用列表推导式做出 1 到 5 每个数的平方：<code>[1, 4, 9, 16, 25]</code>',sol:['[n * n for n in range(1, 6)]'],
+ hints:['1 到 5 是 <code>range(1, 6)</code>；平方是自己乘自己，或者 <code>n ** 2</code>。','<code>[n * n for n in range(1, 6)]</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/\[[\s\S]*\bfor\b[\s\S]*\bin\b[\s\S]*\]/.test(p.src)&&outIs(p,'[1, 4, 9, 16, 25]');},
+ wrong:(r)=>{const p=rp(r);if(p&&outIs(p,'[0, 1, 4, 9, 16]'))return '这是 0 到 4 的平方。要 1 到 5，range 写成 <code>range(1, 6)</code>。';if(p&&outIs(p,'[1, 4, 9, 16, 25]'))return '结果对了，不过这一步要用带 <code>for</code> 的列表推导式来做，而不是直接把数写出来。';if(p&&outIs(p,'[2, 4, 6, 8, 10]'))return '这是每个数乘以 2。平方是自己乘自己：<code>n * n</code>。';return null;},
+ pass:'一行顶三行。'}),
+RL({ch:'更地道的写法',title:'推导式里加筛选',setup:'nums = [3, 8, 1, 9, 4, 7]',
+ teach:'<p>推导式的末尾还可以加一个 <code>if</code>，只留下符合条件的：</p>'+pre_('[n for n in nums if n % 2 == 0]')+'<p>读法：把 nums 里的数一个个拿出来叫 n；<b>如果</b> n 是偶数，就留下。最前面只写了一个 <code>n</code>，表示“原样留下，不做加工”。</p><p>格式：<code>[做的事 for 每一项 in 一组东西 if 条件]</code></p><p>加工和筛选可以同时用：<code>[n * 10 for n in nums if n &gt; 5]</code> 是“把大于 5 的挑出来，每个乘以 10”。</p><p>我已经建好了 <code>nums = [3, 8, 1, 9, 4, 7]</code>。</p>',
+ goal:'用推导式从 <code>nums</code> 里挑出所有大于 5 的数',sol:['[n for n in nums if n > 5]'],
+ hints:['最前面原样写 n，最后面加上 if 和条件。','<code>[n for n in nums if n &gt; 5]</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/\bfor\b[\s\S]*\bif\b/.test(p.src)&&outIs(p,'[8, 9, 7]');},
+ wrong:(r)=>{const p=rp(r);if(p&&outIs(p,'[3, 1, 4]'))return '挑出来的是小于 5 的。条件写成 <code>n &gt; 5</code>。';if(p&&/^\[(True|False)/.test(p.out.trim()))return '得到了一串 True 和 False：你把条件写到最前面去了，那是“对每一项做的事”的位置。最前面写 <code>n</code>，条件放在最后的 <code>if</code> 后面。';return null;},
+ pass:'8、9、7，顺序和原来一样。'}),
+RL({ch:'更地道的写法',title:'把两个列表配成对',setup:'names = ["小窝", "小猫"]\nages = [18, 3]',
+ teach:'<p>两个遍历时很好用的帮手：</p><p><b><code>enumerate()</code></b>：遍历时顺便拿到序号。<code>for i, name in enumerate(names):</code>，每轮 i 是序号（从 0 起），name 是内容。</p><p><b><code>zip()</code></b>：像拉链一样，把两个列表<b>按位置一一配对</b>。第一个配第一个，第二个配第二个：</p>'+pre_('list(zip(names, ages))')+'<p>得到 <code>[(\'小窝\', 18), (\'小猫\', 3)]</code>，每一对是一个元组。</p><p>把配好的对子交给 <code>dict()</code>，就直接变成了字典：前一个当键，后一个当值。</p><p>我已经建好了 <code>names = ["小窝", "小猫"]</code> 和 <code>ages = [18, 3]</code>。</p>',
+ goal:'用 <code>zip</code> 把 <code>names</code> 和 <code>ages</code> 配对，再用 <code>dict()</code> 变成一个字典',sol:['dict(zip(names, ages))'],
+ hints:['zip 把两个列表拉在一起，外面再套一层 dict。','<code>dict(zip(names, ages))</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/zip\s*\(/.test(p.src)&&outIs(p,"{'小窝': 18, '小猫': 3}");},
+ wrong:(r)=>{const p=rp(r);if(p&&/^\[\(/.test(p.out.trim()))return '+配对成功了，现在是一个装着元组的列表。把外面的 <code>list</code> 换成 <code>dict</code>，就成了字典。';if(p&&/^<zip/.test(p.out.trim()))return 'zip 和 range 一样比较“懒”，不直接显示内容。外面套一层 <code>dict( )</code>。';if(p&&outIs(p,"{18: '小窝', 3: '小猫'}"))return '键和值反了。zip 里先写 names，再写 ages。';return null;},
+ pass:'两个列表合成了一个字典。'}),
+RL({ch:'更地道的写法',title:'按自己的规矩排序',setup:'words = ["banana", "kiwi", "apple"]',
+ teach:'<p><code>sorted()</code> 默认按大小或字母顺序排。想按别的标准排，用 <code>key</code> 参数告诉它“<b>拿什么来比</b>”。key 要的是一个函数：</p>'+pre_('sorted(words, key=len)')+'<p>这是“按长度排”：对每个词先算 <code>len</code>，按算出来的数排。注意写的是 <code>len</code> 而不是 <code>len()</code>：这里是把函数本身交给 sorted，让它自己去调用。</p><p>如果现成的函数不够用，可以用 <code>lambda</code> 当场写一个没有名字的小函数：</p>'+pre_('sorted(words, key=lambda w: w[-1])')+'<p><code>lambda w: w[-1]</code> 的意思是“给我一个 w，我交出 w 的最后一个字母”。冒号前是参数，冒号后是要返回的东西，只能写一个算式。上面这句就是按每个词的最后一个字母排序。</p><p>我已经建好了 <code>words = ["banana", "kiwi", "apple"]</code>。</p>',
+ goal:'把 <code>words</code> 按单词的<b>长度</b>从短到长排序',sol:['sorted(words, key=len)'],
+ hints:['用 sorted，加上 key 参数，按 len 来比。','<code>sorted(words, key=len)</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/key\s*=/.test(p.src)&&outIs(p,"['kiwi', 'apple', 'banana']");},
+ wrong:(r,sh)=>{const p=rp(r);if(p&&outIs(p,"['apple', 'banana', 'kiwi']"))return '这是按字母顺序排的。要按长度排，加上 <code>key=len</code>。';if(p&&!p.out.trim()&&/\.sort\s*\(/.test(p.src)&&same(pv(sh,'words'),['kiwi','apple','banana']))return '+words 自己已经排好了（<code>.sort()</code> 不显示结果）。这一步请用 <code>sorted(words, key=len)</code>，能直接看到排好的列表。';return null;},
+ pass:'kiwi 4 个字母，apple 5 个，banana 6 个。'}),
+FL({ch:'更地道的写法',title:'一次交出好几样',file:'stats.py',
+ teach:'<p>函数的 return 后面可以写好几个值，用逗号隔开：</p>'+pre_('def stats(nums):\n    return min(nums), max(nums)\n\nlow, high = stats([3, 9, 1, 7])\nprint(low, high)')+'<p>其实返回的是<b>一个元组</b> <code>(1, 9)</code>，只是圆括号被省略了。外面用 <code>low, high = ...</code> 接住，是前面提过的<b>拆包</b>：元组里的两个值，按顺序分别存进两个变量。</p><p>左边变量的个数要和返回的值的个数一样，否则会报错。</p><p>顺便一提，交换两个变量也可以用这个写法：<code>a, b = b, a</code>。</p>',
+ goal:'新建 <code>stats.py</code>，写入上面的程序并运行',
+ sol:wr('stats.py','def stats(nums):\n    return min(nums), max(nums)\n\nlow, high = stats([3, 9, 1, 7])\nprint(low, high)\n'),solText:'<code>nano stats.py</code> 写入上面的内容，保存退出，<code>python3 stats.py</code>',
+ hints:['return 后面两个值用逗号隔开；外面用两个变量接。','<code>return min(nums), max(nums)</code>'],
+ check:(r,sh)=>{const p=fp(r,'stats.py');return !!p&&p.out.trim().length>0&&same(fv(sh,'stats([4, 2, 8])'),[2,8])&&fv(sh,'type(stats([1])).__name__')==='tuple';},
+ wrong:(r,sh)=>{const q=fp(r,'stats.py');if(!q)return null;if(fv(sh,'callable(stats)')!==true)return '还没有定义名叫 <code>stats</code> 的函数。';const v=fv(sh,'stats([4, 2, 8])');if(v===null)return '我试着调用了 <code>stats([4, 2, 8])</code>，它没有交出东西。函数里要有 return。';if(same(v,[8,2]))return '最小和最大的顺序反了。先 <code>min(nums)</code>，再 <code>max(nums)</code>。';if(!same(v,[2,8]))return '我试着调用了 <code>stats([4, 2, 8])</code>，应该得到最小值 2 和最大值 8。';return '最后要调用一次，用两个变量接住，再 print 出来。';},
+ pass:'1 和 9。一个函数交出了两样东西。'}),
+FL({ch:'更地道的写法',title:'既能运行，又能被导入',file:'mymath.py',
+ teach:'<p>之前写 <code>tools.py</code> 时，里面只有函数定义。如果一个文件里既有函数、又有顶格的测试代码，那别的文件 import 它时，这些测试代码也会跟着执行，多半不是你想要的。</p><p>解决办法是这个你以后会无数次见到的写法：</p>'+pre_('def area(w, h):\n    return w * h\n\nif __name__ == "__main__":\n    print(area(3, 4))')+'<p><code>__name__</code> 是 Python 自动给每个文件准备的变量。这个文件被<b>直接运行</b>（<code>python3 mymath.py</code>）时，它的值是 <code>"__main__"</code>；被别的文件 <b>import</b> 时，它的值是模块名。</p><p>所以这个 if 的意思是：“只有我是被直接运行的，才执行下面这段；别人导入我的时候，跳过。”</p><p>前后都是两个下划线，一个都不能少。</p>',
+ goal:'新建 <code>mymath.py</code>，写入上面的程序并运行',
+ sol:wr('mymath.py','def area(w, h):\n    return w * h\n\nif __name__ == "__main__":\n    print(area(3, 4))\n'),solText:'<code>nano mymath.py</code> 写入上面的内容，保存退出，<code>python3 mymath.py</code>',
+ hints:['if 那行顶格；name 和 main 两边都是两个下划线；main 带引号。','<code>if __name__ == "__main__":</code>'],
+ check:(r,sh)=>{const p=fp(r,'mymath.py');return !!p&&/if\s+__name__\s*==\s*["']__main__["']\s*:/.test(p.src)&&outIs(p,'12')&&fv(sh,'area(2, 5)')===10;},
+ wrong:(r,sh)=>{const p=r.py;if(p&&p.mode==='file'&&p.exc==='NameError'&&/name|main/.test(p.msg||''))return '检查 <code>__name__</code> 的拼写：name 前后各两个下划线；右边的 <code>"__main__"</code> 要带引号。';const q=fp(r,'mymath.py');if(!q)return null;if(!/if\s+__name__\s*==\s*["']__main__["']\s*:/.test(q.src))return '程序里还没有 <code>if __name__ == "__main__":</code> 这一行，或者拼写不对。';if(!q.out.trim())return '什么都没打印。检查 if 里的两边：<code>__name__</code> 不带引号，<code>"__main__"</code> 带引号，中间是两个等号。';if(fv(sh,'area(2, 5)')!==10)return '我试着调用了 <code>area(2, 5)</code>，应该得到 10。';return '应该打印出 12（3 乘 4）。';},
+ pass:'直接运行时打印了 12。如果另一个文件写 <code>import mymath</code>，这个 12 就不会冒出来，只有 <code>mymath.area()</code> 可以用。'}),
+
+/* ---------- 15 小项目 ---------- */
+RL({ch:'小项目：待办清单',title:'JSON：让数据能存能取',
+ teach:'<p>最后一章，把学过的东西合起来，做一个真正能用的小工具：<b>待办清单</b>。它要能记下事情，关掉再打开也还在。</p><p>这就得把列表存进文件。但文件里只能放文字，列表怎么变成文字、读回来又怎么变回列表？通用的办法是 <b>JSON</b>：一种把数据写成文字的格式，长得和 Python 的列表、字典几乎一样，全世界的程序都认识它。</p><p>用 <code>json</code> 模块：</p><table><tr><td><code>json.dumps(数据)</code></td><td>数据变成 JSON 文字</td></tr><tr><td><code>json.loads(文字)</code></td><td>JSON 文字变回数据</td></tr><tr><td><code>json.dump(数据, f)</code></td><td>直接写进文件 f</td></tr><tr><td><code>json.load(f)</code></td><td>直接从文件 f 读出来</td></tr></table><p>有 s 的两个（dumps、loads）和字符串打交道，没 s 的两个和文件打交道。</p>',
+ goal:'导入 <code>json</code>，用 <code>json.dumps()</code> 把列表 <code>["买菜", "写作业"]</code> 变成文字',sol:['import json','json.dumps(["买菜", "写作业"], ensure_ascii=False)'],
+ hints:['两句：先 import json，再把列表放进 json.dumps 的括号里。','<code>import json</code>，然后 <code>json.dumps(["买菜", "写作业"])</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/json\s*\.\s*dumps\s*\(/.test(p.src)&&/^'\[.*\]'$/.test(p.out.trim());},
+ wrong:(r)=>{const p=r.py;if(p&&p.exc==='NameError')return 'Python 不认识 json，先导入：<code>import json</code>';if(p&&p.done&&!p.exc&&/^\s*import\s+json\s*$/.test(p.src))return '+导入好了。现在转换：<code>json.dumps(["买菜", "写作业"])</code>';if(p&&p.done&&!p.exc&&/json\s*\.\s*dumps/.test(p.src))return '转换出来了，不过这一步要转的是一个<b>列表</b>，括号里用方括号把两件事包起来。';return null;},
+ pass:'注意结果最外面多了一层引号：它已经不是列表，而是一段<b>文字</b>了，可以写进文件。如果中文显示成了 <code>\\u</code> 开头的一串编码，那是 JSON 的保守写法，读回来还是原样的中文；加上 <code>ensure_ascii=False</code> 就能直接显示中文。'}),
+FL({ch:'小项目：待办清单',title:'接收命令行上的参数',file:'args.py',
+ teach:'<p>Linux 课里的命令都能带参数：<code>ls -l</code>、<code>mkdir 目录名</code>。你写的 Python 程序也可以：</p>'+pre_('python3 args.py 买菜')+'<p>程序里用 <code>sys.argv</code> 拿到这些参数。它是一个列表，装着命令行上的每一个词：</p><table><tr><td><code>sys.argv[0]</code></td><td>程序自己的文件名</td></tr><tr><td><code>sys.argv[1]</code></td><td>第一个参数</td></tr><tr><td><code>sys.argv[2]</code></td><td>第二个参数</td></tr></table>'+pre_('import sys\n\nprint("你给的是：" + sys.argv[1])')+'<p>这样程序不用停下来 input，一条命令就把话说完了，适合做工具。</p><p>如果运行时没给参数，<code>sys.argv[1]</code> 不存在，会报 IndexError。</p>',
+ goal:'新建 <code>args.py</code>，写入上面的程序，运行时在后面跟一个词，比如 <code>python3 args.py 买菜</code>',
+ sol:wr('args.py','import sys\n\nprint("你给的是：" + sys.argv[1])\n','python3 args.py 买菜'),solText:'<code>nano args.py</code> 写入上面的内容，保存退出，<code>python3 args.py 买菜</code>',
+ hints:['程序里先 import sys，再用 sys.argv[1]。运行时文件名后面要空一格跟上一个词。','运行：<code>python3 args.py 买菜</code>'],
+ check:(r)=>{const p=fp(r,'args.py');return !!p&&kw(p,/sys\s*\.\s*argv/)&&p.argv.length>=2&&p.out.includes(p.argv[1]);},
+ wrong:(r)=>{const p=r.py;if(p&&p.mode==='file'&&basename(p.path)==='args.py'&&p.exc==='IndexError')return '+程序没写错，是运行时没给参数：<code>sys.argv[1]</code> 不存在，所以下标越界。在文件名后面空一格，跟上一个词：<code>python3 args.py 买菜</code>';
+   const q=fp(r,'args.py');if(!q)return null;if(!kw(q,/sys\s*\.\s*argv/))return '程序里还没有用到 <code>sys.argv</code>。';if(q.argv.length<2)return '运行时要在文件名后面跟一个词。';return '程序要把拿到的参数 <code>sys.argv[1]</code> 打印出来。';},
+ pass:'程序拿到了你在命令行上给的词。'}),
+FL({ch:'小项目：待办清单',title:'写出待办清单',file:'todo.py',
+ teach:'<p>现在把它写出来。这是整门课最长的一个程序，但每一行你都学过：</p>'+pre_(TODO.trim())+'<p>读一遍它在做什么：</p><p>1. 准备一个空列表。如果 <code>todo.json</code> 已经存在，就从里面把以前的清单读出来。</p><p>2. 如果命令是 <code>add 某件事</code>：把这件事加进列表，再把整个列表写回文件。</p><p>3. 否则：把清单一条条带着序号打印出来。<code>enumerate(todos, 1)</code> 的 1 是让序号从 1 开始。</p><p>慢慢敲，不用急。敲完用 <code>python3 todo.py add 买菜</code> 记下第一件事。</p>',
+ goal:'新建 <code>todo.py</code>，写入上面的程序，然后用 <code>python3 todo.py add 买菜</code> 记下一件事',
+ sol:wr('todo.py',TODO,'python3 todo.py add 买菜'),solText:'<code>nano todo.py</code> 写入上面的程序，保存退出，<code>python3 todo.py add 买菜</code>',
+ hints:['注意缩进层次：if 下面 4 格，with 下面再 4 格。写完第一段 with 之后，要点两次“减缩进”回到最左边再写下一个 if。','运行时要带上 add 和要记的事：<code>python3 todo.py add 买菜</code>'],
+ check:(r,sh)=>{const p=fp(r,'todo.py');const t=todoList(sh);return !!p&&p.argv.length>=3&&p.argv[1]==='add'&&!!t&&t.includes(p.argv[2]);},
+ wrong:(r,sh)=>{const q=fp(r,'todo.py');if(!q)return null;if(q.argv.length<3||q.argv[1]!=='add')return '+程序跑起来了，没有报错。现在用它记一件事：<code>python3 todo.py add 买菜</code>';const t=todoList(sh);if(rd(sh,PD+'/todo.json')===null)return '程序跑完了，但没有生成 <code>todo.json</code>。检查 add 那一段里有没有 <code>with open(FILE, "w") as f:</code> 和 <code>json.dump(todos, f, ensure_ascii=False)</code>。';if(!t)return '<code>todo.json</code> 里的内容不是一个列表。写文件要用 <code>json.dump(todos, f, ensure_ascii=False)</code>。';return '事情没有被记进 todo.json。检查 <code>todos.append(sys.argv[2])</code> 这一行是不是在写文件之前。';},
+ pass:'记下了。敲 <code>cat todo.json</code> 能看到它存在文件里的样子。'}),
+FL({ch:'小项目：待办清单',title:'用一用自己做的工具',file:'todo.py',files:{'todo.py':TODO},
+ teach:'<p>工具做好了，来用它。再记一件事，然后把清单列出来：</p>'+pre_('python3 todo.py add 写作业\npython3 todo.py')+'<p>第二条命令不带参数，走的是程序里 else 那一段，把清单打印出来。</p><p>留意一件事：两次运行之间，程序是<b>完全结束了又重新开始</b>的，变量早就没了。第二次还能看到之前记的事，全靠它存在了 <code>todo.json</code> 文件里。这就是“把数据存下来”的意义。</p>',
+ goal:'再用 <code>add</code> 记一件事，然后运行 <code>python3 todo.py</code> 把清单列出来，清单里至少要有两件事',
+ sol:['python3 todo.py add 买菜','python3 todo.py add 写作业','python3 todo.py'],solText:'<code>python3 todo.py add 写作业</code>，然后 <code>python3 todo.py</code>',
+ parts:sh=>{const t=todoList(sh)||[];return [['清单里记了至少两件事',t.length>=2],['不带参数运行 todo.py，把清单列出来',false]];},
+ hints:['先 add，再不带任何参数运行一次。','<code>python3 todo.py add 写作业</code>，然后 <code>python3 todo.py</code>'],
+ check:(r,sh)=>{const p=fp(r,'todo.py');const t=todoList(sh)||[];return !!p&&p.argv.length===1&&t.length>=2&&outLines(p).length>=2&&t.every(x=>p.out.includes(x));},
+ wrong:(r,sh)=>{const q=fp(r,'todo.py');if(!q)return null;const t=todoList(sh)||[];if(q.argv.length>=3&&q.argv[1]==='add')return t.length>=2?'+记下了，现在清单里有 '+t.length+' 件事。不带参数运行一次，把它们列出来：<code>python3 todo.py</code>':'+记下了。再记一件，凑够两件。';if(q.argv.length===1&&t.length<2)return '+清单列出来了，不过里面还不到两件事。再用 <code>python3 todo.py add 某件事</code> 记一件。';return '不带参数运行时，应该把清单里的每件事都打印出来。';},
+ pass:'你做出了一个真正能用的工具：能接收命令、能保存数据、关掉再开也不丢。从 <code>print("你好")</code> 一路走到这里，变量、判断、循环、列表、字典、函数、模块、文件、报错处理、类，Python 的主干你已经都走过一遍了。往后就是多写：想到什么小麻烦事，就试着写个程序去解决它。忘了什么随时敲 <code>#</code> 问。'}),
+);
+for(const L of PYL)LESSONS.push(L);
+
 /*CORE-END*/
 
 /* ---------- 界面 ---------- */
@@ -1714,14 +2925,17 @@ const store={get(k,d){try{const v=localStorage.getItem('tc.'+k);return v===null?
 
 const calm=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 const sh=new Shell();
-const S={i:0,max:0,fails:0,pdone:0,noFollow:false,told:false,qa:[],hold:false,anchor:null,live:false,snap:null,snapCwd:HOME,hintShown:0,recent:[],hpos:-1,draft:''};
+const S={i:0,max:0,pmax:0,fails:0,pdone:0,noFollow:false,told:false,qa:[],hold:false,anchor:null,live:false,snap:null,snapCwd:HOME,hintShown:0,recent:[],hpos:-1,draft:''};
 const cfg=Object.assign({mode:'builtin',auto:true,base:'',key:'',model:'',provider:'',customBase:'',keys:null,models:null},store.get('cfg',{}));
 if(window.NativeBridge&&cfg.mode==='builtin')cfg.mode='custom';
 let sampleFn=null,aiCtl=null,aiDenied=false;
 function aiUsable(){if(cfg.mode==='off')return false;if(cfg.mode==='custom'&&cfg.base.trim()&&cfg.key.trim()&&cfg.model.trim())return true;return !!sampleFn&&!aiDenied;}
 const FREE=LESSONS.length;
+const NL=(()=>{const k=LESSONS.findIndex(l=>l.course==='Python');return k<0?LESSONS.length:k;})();
+const cOf=i=>i>=NL?1:0,cRange=c=>c?[NL,LESSONS.length]:[0,NL],doneAt=i=>i<NL?i<S.max:i<S.pmax;
+const VER='__VER__';
 
-function prompt(){return `you@xiaowo:${showPath(sh.cwd)}$`;}
+function prompt(){const p=sh.ps();return p===null?`you@xiaowo:${showPath(sh.cwd)}$`:p;}
 function print(html,cls,instant){const d=document.createElement('div');if(cls)d.className=cls;d.innerHTML=html;$('out').appendChild(d);
   if(!instant&&S.live&&!calm)typeIn(d);if(!S.hold)settle(d);return d;}
 /* 打字机：新印出来的文字一个个字符浮现，比手打快；点一下终端或再敲命令就立刻显示完 */
@@ -1754,25 +2968,31 @@ function settle(anchor){const o=$('term');S.anchor=anchor;const target=Math.max(
   if(TW.q.length||S.noFollow)return;if(target>o.scrollTop+1)o.scrollTo({top:target,behavior:calm?'auto':'smooth'});}
 function toCard(el){settle(el);}
 function lessonCard(){const L=LESSONS[S.i];
-  const el=L?print(`<span class="step">${S.i+1}/${LESSONS.length}  ${esc(L.ch)}</span><h2>${esc(L.title)}</h2>${L.teach}<p class="todo">${L.goal}</p>${L.parts?partsHtml(L):''}`,'card lesson')
-    :print('<h2>全部学完了</h2><p>所有课程都走完了。现在终端归你，想敲什么敲什么，搞乱了也没关系。</p><table><tr><td><code>ls</code> <code>cd</code> <code>cat</code></td><td>看和走</td></tr><tr><td><code>mkdir</code> <code>cp</code> <code>mv</code> <code>rm</code> <code>nano</code></td><td>改东西</td></tr><tr><td><code>grep</code> <code>find</code> <code>|</code></td><td>找东西、接管道</td></tr><tr><td><code>chmod</code> <code>sudo</code></td><td>权限</td></tr><tr><td><code>ps</code> <code>top</code> <code>kill</code></td><td>进程</td></tr><tr><td><code>tar</code> <code>df</code> <code>du</code> <code>free</code></td><td>打包、看系统状况</td></tr><tr><td><code>apt</code> <code>ping</code> <code>curl</code></td><td>装软件、查网络</td></tr></table><p>敲 <code>help</code> 能看到全部命令，敲 <code>#</code> 加问题随时问老师。这里学的每一条，在真的 Linux 上都是同样的敲法。回 Termux 里照着再敲一遍，才算真的会了。</p>','card lesson');
+  const el=L?print(`<span class="step">${cOf(S.i)?'Python':'Linux'} ${S.i-cRange(cOf(S.i))[0]+1}/${cRange(cOf(S.i))[1]-cRange(cOf(S.i))[0]}  ${esc(L.ch)}</span><h2>${esc(L.title)}</h2>${L.teach}<p class="todo">${L.goal}</p>${L.parts?partsHtml(L):''}`,'card lesson')
+    :print('<h2>全部学完了</h2><p>Linux 和 Python 两门课都走完了。现在终端归你，想敲什么敲什么，搞乱了也没关系。想写 Python 就敲 <code>python3</code>。</p><table><tr><td><code>ls</code> <code>cd</code> <code>cat</code></td><td>看和走</td></tr><tr><td><code>mkdir</code> <code>cp</code> <code>mv</code> <code>rm</code> <code>nano</code></td><td>改东西</td></tr><tr><td><code>grep</code> <code>find</code> <code>|</code></td><td>找东西、接管道</td></tr><tr><td><code>chmod</code> <code>sudo</code></td><td>权限</td></tr><tr><td><code>ps</code> <code>top</code> <code>kill</code></td><td>进程</td></tr><tr><td><code>tar</code> <code>df</code> <code>du</code> <code>free</code></td><td>打包、看系统状况</td></tr><tr><td><code>apt</code> <code>ping</code> <code>curl</code></td><td>装软件、查网络</td></tr></table><p>敲 <code>help</code> 能看到全部命令，敲 <code>#</code> 加问题随时问老师。这里学的每一条，在真的 Linux 上都是同样的敲法。回 Termux 里照着再敲一遍，才算真的会了。</p>','card lesson');
   return el;}
 function setHelp(open){$('help').hidden=!open;}
 let partsEl=null;
 function partsHtml(L){return '<ul>'+L.parts(sh).map(([label,done])=>`<li${done?' class="done"':''}>${esc(label)}</li>`).join('')+'</ul>';}
 function renderParts(show){const L=LESSONS[S.i];if(partsEl){partsEl.remove();partsEl=null;}if(!show||!L||!L.parts)return;partsEl=print(partsHtml(L),'card info');}
-function renderHead(){const n=LESSONS.length,free=S.i>=FREE;
+function renderHead(){const free=S.i>=FREE,[a,b]=cRange(free?1:cOf(S.i)),n=b-a;
   $('chap').textContent=free?'自由练习':LESSONS[S.i].ch;
-  $('count').textContent=free?`[${n}/${n}]`:`[${S.i+1}/${n}]`;
-  $('barfill').style.width=(free?100:Math.round(S.i/n*100))+'%';
+  $('count').textContent=free?`[${n}/${n}]`:`[${S.i-a+1}/${n}]`;
+  $('barfill').style.width=(free?100:Math.round((S.i-a)/n*100))+'%';
   $('ps1').textContent=prompt();}
-function enter(i,quiet,anchor){if(!S.hold)S.noFollow=false;S.i=i;S.max=Math.max(S.max,i);S.fails=0;S.hintShown=0;S.told=false;stopAI();fbEl=null;partsEl=null;
-  store.set('prog',{i:S.i,max:S.max});if(typeof syncSoon==='function')syncSoon();
-  if(i>=FREE){renderHead();const c=lessonCard();toCard(anchor||c);return;}
-  const L=LESSONS[i];const before=sh.cwd;if(L.pre)L.pre(sh);sh.fix();
+function enter(i,quiet,anchor){if(!S.hold)S.noFollow=false;S.i=i;if(i<=NL)S.max=Math.max(S.max,i);if(i>=NL)S.pmax=Math.max(S.pmax,i);S.fails=0;S.hintShown=0;S.told=false;stopAI();fbEl=null;partsEl=null;
+  store.set('prog',{i:S.i,max:S.max,pmax:S.pmax});if(typeof syncSoon==='function')syncSoon();
+  if(i>=FREE){sh.stage(null);renderHead();syncKeys();const c=lessonCard();toCard(anchor||c);return;}
+  const L=LESSONS[i];
+  if(L.course==='Python'&&!PY.ready){sh.stage(null);renderHead();syncKeys();
+    pyBoot().then(ok=>{if(S.i!==i)return;if(ok)enter(i,quiet,anchor);else{const c=lessonCard();toCard(anchor||c);}});return;}
+  const before=sh.cwd;if(L.pre)L.pre(sh);sh.fix();const pm=sh.stage(L);syncKeys();
   S.snap=clone(sh.fs);S.snapCwd=sh.cwd;S.pdone=L.parts?L.parts(sh).filter(p=>p[1]).length:0;renderHead();
   const card=lessonCard();
   if(!quiet&&before!==sh.cwd)print(`（已经把你送到 ${esc(showPath(sh.cwd))}）`,'sys');
+  if(pm==='opened')print('（已经帮你进到 Python 里了，看到 >>> 就可以直接写 Python。）','sys');
+  if(pm==='closed')print('（已经帮你退出 Python，回到终端了。）','sys');
+  $('ps1').textContent=prompt();
   toCard(anchor||card);}
 
 function hintHtml(L,level){if(level<=0)return '';
@@ -1780,11 +3000,14 @@ function hintHtml(L,level){if(level<=0)return '';
   if(level===2)return `<div class="hintline">再说明白点：${L.hints[1]}</div>`;
   return `<div class="hintline">照着做：${L.solText||L.sol.filter(s=>typeof s==='string').map(s=>`<code>${esc(s)}</code>`).join('，然后 ')}</div>`;}
 
-function submit(){const line=$('cmd').value;$('cmd').value='';S.hpos=-1;S.draft='';
+function submit(){if(pyBooting)return;const line=$('cmd').value;$('cmd').value='';S.hpos=-1;S.draft='';
   flushType();S.noFollow=false;S.hold=true;const cmdEl=print(`<span class="ps">${esc(prompt())}</span> ${esc(line)}`,'',true);
-  const q=line.trim().match(/^[#＃]\s*([\s\S]*)$/);
-  try{if(q)askLine(line,q[1].trim());else judge(sh.run(line),cmdEl);}finally{S.hold=false;}
-  settle($('out').contains(cmdEl)?cmdEl:($('out').firstElementChild||$('line')));}
+  const q=sh.py&&sh.py.wait?null:line.trim().match(/^[#＃]\s*([\s\S]*)$/);
+  const done=()=>{afterLine();settle($('out').contains(cmdEl)?cmdEl:($('out').firstElementChild||$('line')));};
+  if(!q&&!PY.ready&&/(^|[\s;|&])python3?(\s|$)/.test(line)){S.hold=false;
+    pyBoot().then(ok=>{if(ok){S.hold=true;try{judge(sh.feed(line),cmdEl);}finally{S.hold=false;}}done();});return;}
+  try{if(q)askLine(line,q[1].trim());else judge(sh.feed(line),cmdEl);}finally{S.hold=false;}
+  done();}
 /* 以 # 开头的一行不是命令，是在问老师 */
 function askLine(line,question){sh.hist.push(line);
   if(question[0]==='#'||question[0]==='＃'){askOutside(question.replace(/^[#＃]+\s*/,''));return;}
@@ -1797,7 +3020,8 @@ function judge(r,cmdEl){
     if(r.out)print(renderOut(r.out.replace(/\n$/,'')));
     if(r.err)print(esc(r.err.replace(/\n$/,'')),'err');
     $('ps1').textContent=prompt();
-    if(r.blank)return;
+    if(r.needPy){pyBoot().then(ok=>{if(ok)print('Python 刚启动好，把刚才那条命令再敲一遍。','sys');});return;}
+    if(r.blank||r.pending)return;
     S.recent.push({line:r.line,out:(r.out+r.err).replace(/[\x01\x02]/g,'').slice(0,400)});if(S.recent.length>5)S.recent.shift();
     if(r.edit){openEditor(r,cmdEl);return;}
   }
@@ -1820,12 +3044,32 @@ function judge(r,cmdEl){
   if(cfg.auto&&aiUsable()&&!d.simple)teacher(buildPrompt('fix',r,d.msg),null,{line:r.line,diag:plain(d.msg)});
 }
 
+/* ---------- Python 引擎 ---------- */
+let pyBooting=null;
+function pyBase(){return location.protocol==='file:'?'https://app.local/pyodide/':new URL('pyodide/',location.href).href;}
+function pyBoot(){if(PY.ready)return Promise.resolve(true);if(pyBooting)return pyBooting;
+  const el=print('正在启动 Python，第一次要等几秒……','sys',true);
+  pyBooting=(async()=>{try{const base=pyBase();
+      if(!window.loadPyodide)await new Promise((ok,no)=>{const s=document.createElement('script');s.src=base+'pyodide.js';s.onload=ok;
+        s.onerror=()=>{s.remove();no(new Error('引擎文件读不到（'+base+'pyodide.js）'));};document.head.appendChild(s);});
+      const api=await window.loadPyodide({indexURL:base});PY.attach(api);el.textContent='Python 启动好了。';return true;
+    }catch(e){el.className='err';el.textContent='Python 没能启动：'+(e&&e.message||e)+'。'+(window.NativeBridge?'把这一行截图留着，方便查原因。':'网页版里 Python 不一定能用，装到手机上的软件里是带着引擎的。');return false;}
+    finally{pyBooting=null;}})();
+  return pyBooting;}
+const KEYS_SH=$('keys').innerHTML;
+const KEYS_PY='<button type="button" data-act="tab">TAB</button><button type="button" data-act="up">↑</button><button type="button" data-ins="(">(</button><button type="button" data-ins=")">)</button><button type="button" data-ins="[">[</button><button type="button" data-ins="]">]</button><button type="button" data-act="run" class="run">回车</button><button type="button" data-ins="&quot;">&quot;</button><button type="button" data-ins="\'">\'</button><button type="button" data-ins=":">:</button><button type="button" data-ins="=">=</button><button type="button" data-ins="# ">#</button><button type="button" data-act="int">^C</button>';
+function syncKeys(){const py=!!sh.py,k=$('keys');if(k.classList.contains('py')!==py){k.classList.toggle('py',py);k.innerHTML=py?KEYS_PY:KEYS_SH;}}
+function afterLine(){$('ps1').textContent=prompt();syncKeys();if(sh.py&&sh.py.more&&!$('cmd').value){$('cmd').value=sh.py.indent;}}
+function pyInt(){if(!sh.py)return;flushType();const line=$('cmd').value;$('cmd').value='';
+  const cmdEl=print(`<span class="ps">${esc(prompt())}</span> ${esc(line)}^C`,'',true);const r=sh.pyCancel();
+  S.hold=true;try{judge(r,cmdEl);}finally{S.hold=false;}afterLine();settle(cmdEl);focusCmd();}
+
 /* ---------- nano 编辑器 ---------- */
 let ED=null;
 function edMsg(t){$('edMsg').textContent=t;}
 function openEditor(r,cmdEl){const abs=r.edit,n=get(sh.fs,abs);
   ED={abs,r,cmdEl,orig:n&&n.t==='f'?n.s:'',saved:false,sure:false,root:r.segs.some(s=>s.cmd==='nano'&&s.sudo)};
-  $('edName').textContent=basename(abs);$('edText').value=ED.orig;$('edExit').textContent='^X 退出';
+  ED.py=/\.py$/.test(abs);ED.len=ED.orig.length;$('edIn').hidden=$('edOut').hidden=!ED.py;$('edBar').classList.toggle('py',ED.py);$('edName').textContent=basename(abs);$('edText').value=ED.orig;$('edExit').textContent='^X 退出';
   edMsg(n?`读入了 ${lines(ED.orig).length} 行`:'新文件');$('editor').hidden=false;
   try{$('edText').focus({preventScroll:true});$('edText').setSelectionRange(ED.orig.length,ED.orig.length);}catch(e){}}
 function edSave(){if(!ED)return;let t=$('edText').value;const body=t&&!t.endsWith('\n')?t+'\n':t;
@@ -1838,6 +3082,17 @@ function edExit(){if(!ED)return;
   r.edit=null;r.edited=true;r.saved=saved;S.hold=true;
   try{if(saved&&r.segs.some(x=>x.cmd==='crontab'))print('crontab: installing new crontab','',true);judge(r,cmdEl);}finally{S.hold=false;}
   settle(cmdEl.isConnected?cmdEl:$('line'));focusCmd();}
+function edPut(a,b,s){const el=$('edText'),v=el.value;el.value=v.slice(0,a)+s+v.slice(b);const p=a+s.length;el.setSelectionRange(p,p);if(ED)ED.len=el.value.length;try{el.focus({preventScroll:true});}catch(e){}}
+function edIndent(d){const el=$('edText'),v=el.value,pos=el.selectionStart,ls=v.lastIndexOf('\n',pos-1)+1;
+  if(d>0){edPut(ls,ls,'    ');el.setSelectionRange(pos+4,pos+4);}
+  else{const m=v.slice(ls).match(/^ {1,4}/);if(m){edPut(ls,ls+m[0].length,'');const p=Math.max(ls,pos-m[0].length);el.setSelectionRange(p,p);}}}
+for(const id of ['edIn','edOut'])$(id).addEventListener('pointerdown',e=>e.preventDefault());
+$('edIn').addEventListener('click',()=>edIndent(1));$('edOut').addEventListener('click',()=>edIndent(-1));
+/* 写 .py 时按回车，新的一行自动跟上一行对齐；上一行以冒号结尾就多缩 4 格 */
+$('edText').addEventListener('input',()=>{if(!ED||!ED.py)return;const el=$('edText'),v=el.value,pos=el.selectionStart;
+  if(v.length===ED.len+1&&pos===el.selectionEnd&&v[pos-1]==='\n'){const ps=v.lastIndexOf('\n',pos-2)+1,prev=v.slice(ps,pos-1);
+    const ind=(prev.match(/^ */)||[''])[0]+(/:\s*(#.*)?$/.test(prev)?'    ':'');if(ind){edPut(pos,pos,ind);return;}}
+  ED.len=v.length;});
 $('edSave').addEventListener('click',edSave);$('edExit').addEventListener('click',edExit);
 $('edText').addEventListener('keydown',e=>{if(e.ctrlKey&&(e.key==='o'||e.key==='s')){e.preventDefault();edSave();}else if(e.ctrlKey&&e.key==='x'){e.preventDefault();edExit();}});
 $('edText').addEventListener('input',()=>{if(ED&&ED.sure){ED.sure=false;$('edExit').textContent='^X 退出';}});
@@ -1846,7 +3101,7 @@ $('edText').addEventListener('input',()=>{if(ED&&ED.sure){ED.sure=false;$('edExi
 function stopAI(){if(aiCtl){aiCtl.abort();aiCtl=null;}}
 function plain(html){return html.replace(/<[^>]+>/g,'').replace(/&gt;/g,'>').replace(/&lt;/g,'<').replace(/&amp;/g,'&');}
 /* 给模型的教学要求。每次提问都带上，决定它怎么教 */
-const TEACHER_SYS_DEFAULT=`你是「终端小课」里的老师。这是一个在手机上学 Linux 命令的练习软件：学生在一个模拟终端里跟着教程一步步敲命令，敲错了、看不懂了、忘了命令，就会来找你。
+const TEACHER_SYS_DEFAULT=`你是「终端小课」里的老师。这是一个在手机上学 Linux 命令和 Python 的练习软件：学生在一个模拟终端里跟着教程一步步敲命令，敲错了、看不懂了、忘了命令，就会来找你。
 
 【学生是谁】
 完全零基础，之前没碰过命令行。用手机学，屏幕小。母语是中文，英文不好：命令是哪个英文词的缩写、报错的那句英文是什么意思，都需要你翻出来。学生不笨，只是没学过；别用哄小孩的口气，也别显得不耐烦。
@@ -1884,6 +3139,7 @@ let TEACHER_SYS=(()=>{const v=store.get('sys',null);return typeof v==='string'&&
 function buildPrompt(kind,r,diag,question){
   const L=LESSONS[S.i],n=get(sh.fs,sh.cwd),ls=n?Object.keys(n.c).sort().map(k=>k+(n.c[k].t==='d'?'/':'')).join('  ')||'（空）':'';
   let p='【这个模拟终端支持的命令】'+KNOWN.join(' ')+'\n';
+  if(L&&L.course==='Python'||sh.py)p+='【现在是 Python 课】软件里装的是真的 Python '+PY_VER+'（标准库都在，但断网，pip 装不了包）。学生有两种写法：敲 python3 进交互模式（提示符 >>>，敲一句运行一句，exit() 退出）；或者用 nano 把代码写进 .py 文件，再 python3 文件名 运行。学生现在'+(sh.py?'在 Python 交互模式里（>>>）':'在终端里（$）')+'。讲 Python 报错时照样先把英文报错翻成中文，再说原因和怎么改。在这个软件里，一行开头的 # 是用来向你提问的，所以别让学生在 >>> 里单独敲一行 # 注释。\n';
   if(L){p+=`【学生学到第 ${S.i+1} 步，共 ${LESSONS.length} 步】章节：${L.ch}；这一步的课题：${L.title}\n【这一步教程里讲的内容】${plain(L.teach)}\n【这一步的目标】${plain(L.goal)}\n`;
     if(L.parts)p+='【这一步要完成的几件事】'+L.parts(sh).map(x=>(x[1]?'（已完成）':'（未完成）')+x[0]).join('；')+'\n';
     p+=`【参考做法（学生看不到）】${L.solText?plain(L.solText):L.sol.filter(x=>typeof x==='string').join(' ; ')}\n`;}
@@ -2003,7 +3259,7 @@ async function teacher(promptText,question,meta){stopAI();const ctl=new AbortCon
 
 /* ---------- 输入、补全、快捷键 ---------- */
 function insert(text){const el=$('cmd'),a=el.selectionStart??el.value.length,b=el.selectionEnd??a;el.value=el.value.slice(0,a)+text+el.value.slice(b);el.setSelectionRange(a+text.length,a+text.length);focusCmd();}
-function complete(){const el=$('cmd'),v=el.value,pos=el.selectionStart??v.length,left=v.slice(0,pos),word=left.match(/(\S*)$/)[1],before=left.slice(0,left.length-word.length);
+function complete(){if(sh.py){insert('    ');return;}const el=$('cmd'),v=el.value,pos=el.selectionStart??v.length,left=v.slice(0,pos),word=left.match(/(\S*)$/)[1],before=left.slice(0,left.length-word.length);
   let cands=[],dirPart='',isCmd=before.trim()==='';
   if(isCmd)cands=KNOWN.filter(k=>k.startsWith(word)).map(k=>({name:k,dir:false}));
   else{const sl=word.lastIndexOf('/');dirPart=word.slice(0,sl+1);const b=word.slice(sl+1),n=get(sh.fs,norm(sh.cwd,dirPart||'.'));
@@ -2023,13 +3279,13 @@ $('line').addEventListener('submit',e=>{e.preventDefault();submit();});
 $('cmd').addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();complete();}else if(e.key==='ArrowUp'){e.preventDefault();hist(-1);}else if(e.key==='ArrowDown'){e.preventDefault();hist(1);}});
 $('keys').addEventListener('pointerdown',e=>{if(e.target.closest('button'))e.preventDefault();});
 $('keys').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.ins)insert(b.dataset.ins);else if(b.dataset.act==='tab')complete();else if(b.dataset.act==='up')hist(-1);else if(b.dataset.act==='down')hist(1);else if(b.dataset.act==='run'){submit();focusCmd();}});
+  if(b.dataset.ins)insert(b.dataset.ins);else if(b.dataset.act==='tab')complete();else if(b.dataset.act==='up')hist(-1);else if(b.dataset.act==='down')hist(1);else if(b.dataset.act==='int')pyInt();else if(b.dataset.act==='run'){submit();focusCmd();}});
 $('term').addEventListener('click',()=>{if(!window.getSelection().toString())focusCmd();});
 for(const ev of ['touchstart','pointerdown','wheel'])$('term').addEventListener(ev,()=>{S.noFollow=true;},{passive:true});
 
 function doHint(){const L=LESSONS[S.i];if(!L){setFb('info','<div>现在是自由练习，没有要完成的目标。</div>');return;}S.hintShown=Math.min(S.hintShown+1,3);
   setFb('info',hintHtml(L,S.hintShown));}
-function doReset(){if(S.i>=FREE||!S.snap)return;stopAI();sh.fs=clone(S.snap);sh.cwd=S.snapCwd;S.fails=0;const L=LESSONS[S.i];S.pdone=L.parts?L.parts(sh).filter(p=>p[1]).length:0;
+function doReset(){if(S.i>=FREE||!S.snap)return;stopAI();sh.fs=clone(S.snap);sh.cwd=S.snapCwd;S.fails=0;const L=LESSONS[S.i];sh.stage(L,true);syncKeys();S.pdone=L.parts?L.parts(sh).filter(p=>p[1]).length:0;
   renderHead();setFb('info','<div>现场恢复好了，从这一步的开头再来。</div>');}
 $('btnHelp').addEventListener('click',()=>setHelp(true));
 $('btnHint').addEventListener('click',()=>{setHelp(false);doHint();focusCmd();});
@@ -2044,14 +3300,18 @@ function openSheet(id){$(id).hidden=false;}
 document.querySelectorAll('.sheet').forEach(s=>{if(s.id==='confirm')return;s.addEventListener('click',e=>{if(e.target===s||e.target.closest('[data-close]'))s.hidden=true;});});
 $('btnList').addEventListener('click',()=>{const t=$('toc');t.innerHTML='';const groups=[];
   LESSONS.forEach((L,i)=>{let g=groups[groups.length-1];if(!g||g.ch!==L.ch){g={ch:L.ch,items:[]};groups.push(g);}g.items.push(i);});
-  groups.forEach((g,gi)=>{const done=g.items.filter(i=>i<S.max).length,cur=g.items.includes(S.i);
+  const boxes=[0,1].map(c=>{const [a,b]=cRange(c);if(b<=a)return null;const box=document.createElement('details');box.className='course';box.open=cOf(Math.min(S.i,FREE-1))===c;
+    let dn=0;for(let i=a;i<b;i++)if(doneAt(i))dn++;
+    const sm=document.createElement('summary');sm.innerHTML=`<span class="cn">${c?'Python 课':'Linux 课'}</span><span class="cc">${dn}/${b-a}</span>`;box.appendChild(sm);t.appendChild(box);return box;});
+  const seq=[0,0];
+  groups.forEach(g=>{const done=g.items.filter(doneAt).length,cur=g.items.includes(S.i),c=cOf(g.items[0]),gi=seq[c]++;
     const d=document.createElement('details');d.className='chap';d.open=cur;
     const sum=document.createElement('summary');sum.innerHTML=`<span class="cn">${gi+1}. ${esc(g.ch)}</span><span class="cc">${done}/${g.items.length}</span>`;d.appendChild(sum);
     const wrap=document.createElement('div');wrap.className='steps';
-    g.items.forEach(i=>{const b=document.createElement('button');b.type='button';b.className=(i===S.i?'cur ':'')+(i<S.max?'done':'');
-      b.innerHTML=`<span class="n">${String(i+1).padStart(2,'0')}</span><span>${esc(LESSONS[i].title)}</span>`;
+    g.items.forEach(i=>{const b=document.createElement('button');b.type='button';b.className=(i===S.i?'cur ':'')+(doneAt(i)?'done':'');
+      b.innerHTML=`<span class="n">${String(i-cRange(c)[0]+1).padStart(2,'0')}</span><span>${esc(LESSONS[i].title)}</span>`;
       b.addEventListener('click',()=>{$('drawer').hidden=true;flushType();enter(i);focusCmd();});wrap.appendChild(b);});
-    d.appendChild(wrap);t.appendChild(d);});
+    d.appendChild(wrap);boxes[c].appendChild(d);});
   openSheet('drawer');});
 
 /* ---------- 设置 ---------- */
@@ -2165,8 +3425,10 @@ $('mcpList').addEventListener('click',async e=>{const re=e.target.closest('[data
     cfg.mcp.splice(i,1);delete MCPS[srv.url];store.set('cfg',cfg);renderMcp();linkState();}});
 /* 和中转站同步：报进度、交新记录、取回外面 AI 的回答和留言 */
 function progressPayload(){const n=LESSONS.length,fin=S.i>=FREE,L=LESSONS[S.i],chs=[];
-  LESSONS.forEach((l,i)=>{let c=chs[chs.length-1];if(!c||c.name!==l.ch){c={name:l.ch,done:0,total:0};chs.push(c);}c.total++;if(i<S.max)c.done++;});
-  return {step:fin?n:S.i+1,total:n,title:L?L.title:'',chapter:L?L.ch:'自由练习',max:Math.min(S.max+1,n),finished:fin,chapters:chs};}
+  LESSONS.forEach((l,i)=>{let c=chs[chs.length-1];if(!c||c.name!==l.ch){c={name:l.ch,done:0,total:0};chs.push(c);}c.total++;if(doneAt(i))c.done++;});
+  chs.forEach((c,k)=>{c.course=LESSONS.findIndex(l=>l.ch===c.name)>=NL?'Python':'Linux';});
+  const cnt=c=>{const [a,b]=cRange(c);let d=0;for(let i=a;i<b;i++)if(doneAt(i))d++;return {done:d,total:b-a};};
+  return {step:fin?n:S.i+1,total:n,title:L?L.title:'',chapter:L?L.ch:'自由练习',course:fin?'':(cOf(S.i)?'Python':'Linux'),linux:cnt(0),python:cnt(1),max:Math.min(S.max+1,n),finished:fin,chapters:chs};}
 const relayBase=()=>(cfg.relay||'').trim().replace(/\/+$/,'');
 let syncing=false,waiting=0,syncT=null;
 function showInbox(it){const who=esc(it.from||'外面的 AI');
@@ -2327,7 +3589,7 @@ $('sysReset').addEventListener('click',async()=>{
   TEACHER_SYS=TEACHER_SYS_DEFAULT;store.set('sys',null);S.qa=[];sysShow('已经恢复成默认的提示词。');});
 let wipeArmed=false;
 $('btnWipe').addEventListener('click',()=>{if(!wipeArmed){wipeArmed=true;$('wipeOut').textContent='再点一次就真的清空，回到第一步。';return;}
-  wipeArmed=false;sh.fs=newFS();sh.cwd=HOME;sh.hist=[];S.max=0;S.recent=[];TW.q.length=0;$('out').innerHTML='';$('settings').hidden=true;enter(0,true);});
+  wipeArmed=false;sh.fs=newFS();sh.cwd=HOME;sh.hist=[];S.max=0;S.pmax=NL;S.recent=[];TW.q.length=0;$('out').innerHTML='';$('settings').hidden=true;enter(0,true);});
 
 /* 记住现在是不是停在最底下。只有本来就在底下，键盘弹出来时才跟到底；停在中间看东西的时候不动 */
 let atEnd=true;
@@ -2355,9 +3617,10 @@ if(window.visualViewport){const vv=window.visualViewport;let first=true;
 /* 安卓的返回键：有弹出来的东西就先关掉它，没有才退出 */
 window.__back=()=>{if(confirmDone){confirmDone(false);return true;}if(ED){edExit();return true;}for(const id of ['sysSheet','logSheet','linkSheet','settings','drawer','help'])if(!$(id).hidden){$(id).hidden=true;return true;}return false;};
 /* ---------- 启动 ---------- */
+$('verLine').textContent=(window.NativeBridge?'安装版':'网页版')+(/^__/.test(VER)?'':' v'+VER)+' · Linux '+NL+' 步 · Python '+(LESSONS.length-NL)+' 步';
 function start(saved){const p=saved&&typeof saved.i==='number'?saved:store.get('prog',{i:0,max:0});
-  S.max=Math.min(p.max||0,FREE);enter(Math.min(p.i||0,FREE),true);S.live=true;}
-try{window.claude?.hot?.snapshot?.(()=>({i:S.i,max:S.max}));}catch(e){}
+  S.max=Math.min(p.max||0,NL);S.pmax=Math.min(Math.max(p.pmax||NL,NL),FREE);enter(Math.min(p.i||0,FREE),true);S.live=true;}
+try{window.claude?.hot?.snapshot?.(()=>({i:S.i,max:S.max,pmax:S.pmax}));}catch(e){}
 if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data??{});
 (async()=>{try{sampleFn=(await window.claude?.use?.('sample'))||null;}catch(e){sampleFn=null;}})();
 </script>

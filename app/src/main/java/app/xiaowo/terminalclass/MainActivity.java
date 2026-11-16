@@ -19,6 +19,10 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.WebResourceResponse;
+import java.io.ByteArrayInputStream;
+import java.util.HashMap;
+import java.util.Map;
 
 import org.json.JSONObject;
 
@@ -48,6 +52,31 @@ public class MainActivity extends Activity {
         s.setTextZoom(100);             // 不跟着系统字号放大，免得排版走样
         web.addJavascriptInterface(new Bridge(), "NativeBridge");
         web.setWebViewClient(new WebViewClient() {
+            // Python 引擎的文件装在安装包里。网页用 https://app.local/pyodide/... 这个假地址来要，
+            // 这里拦下来，直接从安装包里拿给它，不会真的上网。
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
+                Uri u = req.getUrl();
+                if (!"app.local".equals(u.getHost())) return null;
+                String path = u.getPath() == null ? "" : u.getPath();
+                while (path.startsWith("/")) path = path.substring(1);
+                Map<String, String> h = new HashMap<>();
+                h.put("Access-Control-Allow-Origin", "*");
+                h.put("Cache-Control", "max-age=31536000");
+                if (path.contains("..") || !path.startsWith("pyodide/"))
+                    return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", h, new ByteArrayInputStream(new byte[0]));
+                String mime = path.endsWith(".js") || path.endsWith(".mjs") ? "text/javascript"
+                        : path.endsWith(".wasm") ? "application/wasm"
+                        : path.endsWith(".json") ? "application/json"
+                        : path.endsWith(".zip") ? "application/zip" : "application/octet-stream";
+                try {
+                    InputStream in = getAssets().open(path);
+                    return new WebResourceResponse(mime, null, 200, "OK", h, in);
+                } catch (Exception e) {
+                    return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", h, new ByteArrayInputStream(new byte[0]));
+                }
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
                 Uri u = req.getUrl();
