@@ -3,6 +3,10 @@
 
     <!-- 只有“问老师”要联网，教程和终端本身完全离线 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 内置中转站要在后台常驻，安卓要求声明这几项，并且常驻时显示一条通知 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"
@@ -21,5 +25,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".RelayService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

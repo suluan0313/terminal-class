@@ -1,8 +1,12 @@
 package app.xiaowo.terminalclass;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -101,6 +105,49 @@ public class MainActivity extends Activity {
                 }
                 reply(id, status, msg);
             }).start();
+        }
+
+        /** 开启内置中转站，返回它的端口和口令。 */
+        @JavascriptInterface
+        public String relayStart() {
+            try {
+                RelayCore r = RelayService.ensureCore(getApplicationContext());
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                    runOnUiThread(() -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1));
+                }
+                startForegroundService(new Intent(MainActivity.this, RelayService.class));
+                return new JSONObject().put("running", true).put("port", r.port()).put("token", r.token()).toString();
+            } catch (Exception e) {
+                return "{\"running\":false,\"error\":" + JSONObject.quote(e.getClass().getSimpleName() + ": " + e.getMessage()) + "}";
+            }
+        }
+
+        @JavascriptInterface
+        public String relayStop() {
+            stopService(new Intent(MainActivity.this, RelayService.class));
+            RelayService.stopCore();
+            return "{\"running\":false}";
+        }
+
+        @JavascriptInterface
+        public String relayInfo() {
+            try {
+                return new JSONObject().put("running", RelayService.isRunning()).put("port", RelayCore.DEFAULT_PORT)
+                        .put("token", RelayCore.loadToken(RelayService.dataDir(getApplicationContext()))).toString();
+            } catch (Exception e) {
+                return "{\"running\":false,\"error\":" + JSONObject.quote(String.valueOf(e.getMessage())) + "}";
+            }
+        }
+
+        /** 把一段文字放进剪贴板。 */
+        @JavascriptInterface
+        public void copy(final String text) {
+            runOnUiThread(() -> {
+                try {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("终端小课", text));
+                } catch (Exception ignored) { }
+            });
         }
 
         /** 把一段文字交给系统的分享菜单。 */
