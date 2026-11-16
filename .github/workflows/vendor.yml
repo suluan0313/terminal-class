@@ -1,0 +1,39 @@
+name: 取回 Python 引擎
+
+# 把 Pyodide（能在网页里运行的真 Python）下载下来，存进仓库的 vendor/pyodide。
+# 只需要跑一次；以后打包直接用仓库里这一份，不用每次联网下载。
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/vendor.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 下载并解开
+        run: |
+          set -e
+          VER=0.27.6
+          curl -fsSL -o /tmp/py.tar.bz2 "https://github.com/pyodide/pyodide/releases/download/${VER}/pyodide-core-${VER}.tar.bz2"
+          ls -l /tmp/py.tar.bz2
+          mkdir -p /tmp/py && tar -xjf /tmp/py.tar.bz2 -C /tmp/py
+          find /tmp/py -type f | xargs ls -l
+          rm -rf vendor/pyodide && mkdir -p vendor/pyodide
+          for f in pyodide.js pyodide.asm.js pyodide.asm.wasm python_stdlib.zip pyodide-lock.json; do
+            cp "$(find /tmp/py -name "$f" | head -n 1)" "vendor/pyodide/$f"
+          done
+          echo "$VER" > vendor/pyodide/VERSION
+          ls -l vendor/pyodide
+      - name: 存进仓库
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vendor/pyodide
+          git diff --cached --quiet && echo "没有变化" || git commit -m "取回 Python 引擎 Pyodide $(cat vendor/pyodide/VERSION)"
+          git push

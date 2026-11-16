@@ -3,6 +3,7 @@ name: 打包安装包
 on:
   push:
     branches: [main]
+    paths-ignore: ['.github/workflows/vendor.yml', 'vendor/**', '**.md']
   workflow_dispatch:
 
 permissions:
