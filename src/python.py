@@ -10,7 +10,7 @@ def rep(a,b,n=1):
 eng=open(os.path.join(here,'pyeng.js'),encoding='utf8').read()
 import glob
 les='\n'.join(open(f,encoding='utf8').read() for f in sorted(glob.glob(os.path.join(here,'pylessons*.js'))))
-rep('/*CORE-END*/',eng+'\n'+les+'\n/*CORE-END*/')
+rep('/*CORE-END*/',eng+'\n'+les+'\nfor(const L of PYL)LESSONS.push(L);\n/*CORE-END*/')
 if os.path.exists(os.path.join(here,'pyui.py')):
     g={'t':t,'rep':None};src=open(os.path.join(here,'pyui.py'),encoding='utf8').read()
     def rep2(a,b,n=1):

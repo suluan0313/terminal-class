@@ -3,6 +3,8 @@
 
     <!-- 只有“问老师”要联网，教程和终端本身完全离线 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 自动更新：下载到新版本后请系统安装 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- 内置中转站要在后台常驻，安卓要求声明这几项，并且常驻时显示一条通知 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />

@@ -2,6 +2,10 @@ package app.xiaowo.terminalclass;
 
 import android.app.Activity;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.content.pm.PackageInstaller;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentValues;
@@ -38,6 +42,33 @@ import java.util.concurrent.TimeUnit;
 /** 一个只装着网页的外壳：页面放在安装包里，断网也能打开。 */
 public class MainActivity extends Activity {
     private static final String HOME = "file:///android_asset/index.html";
+    private static final String ACTION_INSTALL = "app.xiaowo.terminalclass.INSTALL_RESULT";
+    private static final int REQ_PICK = 41;
+    private volatile String pickId;
+
+    /** 系统装新版本时的回话：需要用户点确认，就把确认窗口弹出来。 */
+    private final BroadcastReceiver installRx = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context ctx, Intent intent) {
+            int st = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+            if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                try {
+                    if (confirm == null) throw new Exception("系统没有给出确认窗口");
+                    confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(confirm);
+                    tell("__upState", "confirm");
+                } catch (Exception e) {
+                    tell("__upState", "fail:" + e.getMessage());
+                }
+            } else if (st == PackageInstaller.STATUS_SUCCESS) {
+                tell("__upState", "done");
+            } else {
+                String m = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+                tell("__upState", "fail:" + (m == null ? ("状态 " + st) : m));
+            }
+        }
+    };
     private static final int BG = 0xFF0C0C0C;
     private WebView web;
 
@@ -86,6 +117,8 @@ public class MainActivity extends Activity {
             }
         });
         setContentView(web);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(installRx, new IntentFilter(ACTION_INSTALL), Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(installRx, new IntentFilter(ACTION_INSTALL));
         if (saved == null || web.restoreState(saved) == null) web.loadUrl(HOME);
     }
 
@@ -93,6 +126,50 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         web.saveState(out);
+    }
+
+    @Override
+    protected void onDestroy() {
+        try { unregisterReceiver(installRx); } catch (Exception ignored) { }
+        super.onDestroy();
+    }
+
+    private void respond(String id, int status, String text) {
+        final String js = "window.__nativeResp&&window.__nativeResp(" + JSONObject.quote(id) + "," + status + "," + JSONObject.quote(text == null ? "" : text) + ")";
+        runOnUiThread(() -> web.evaluateJavascript(js, null));
+    }
+
+    /** 给页面里的某个函数递一句话（下载进度、安装状态）。 */
+    private void tell(String fn, String arg) {
+        final String js = "window." + fn + "&&window." + fn + "(" + JSONObject.quote(arg == null ? "" : arg) + ")";
+        runOnUiThread(() -> web.evaluateJavascript(js, null));
+    }
+
+    /** 选完备份文件回来：把里面的文字读出来交给页面。 */
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_PICK) return;
+        final String id = pickId;
+        pickId = null;
+        if (id == null) return;
+        if (res != RESULT_OK || data == null || data.getData() == null) { respond(id, 0, "没有选文件"); return; }
+        final Uri u = data.getData();
+        new Thread(() -> {
+            try (InputStream in = getContentResolver().openInputStream(u)) {
+                if (in == null) throw new Exception("打不开这个文件");
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                byte[] chunk = new byte[8192];
+                int n;
+                while ((n = in.read(chunk)) > 0) {
+                    buf.write(chunk, 0, n);
+                    if (buf.size() > 8 * 1024 * 1024) throw new Exception("文件太大，不像是备份");
+                }
+                respond(id, 200, buf.toString("UTF-8"));
+            } catch (Exception e) {
+                respond(id, -1, "读文件出错：" + e.getMessage());
+            }
+        }).start();
     }
 
     /** 返回键：页面里有弹出来的东西就先关掉，没有才退到桌面。 */
@@ -113,6 +190,98 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void get(String id, String url, String key) {
             send(id, "GET", url, key, null);
+        }
+
+        /** 让用户从手机里选一个文件（导入备份用），读出里面的文字。 */
+        @JavascriptInterface
+        public void pickText(final String id) {
+            pickId = id;
+            final Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            runOnUiThread(() -> {
+                try {
+                    startActivityForResult(i, REQ_PICK);
+                } catch (Exception e) {
+                    pickId = null;
+                    respond(id, -1, "打不开选文件的界面");
+                }
+            });
+        }
+
+        /** 系统现在允不允许这个软件安装应用（自动更新要用）。 */
+        @JavascriptInterface
+        public boolean canInstall() {
+            return Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls();
+        }
+
+        @JavascriptInterface
+        public boolean openInstallSetting() {
+            return launch(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+        }
+
+        /** 下载新版安装包并交给系统安装。下载进度通过 __upProg 告诉页面。 */
+        @JavascriptInterface
+        public void update(final String id, final String url, final String token) {
+            new Thread(() -> {
+                HttpURLConnection c = null;
+                PackageInstaller.Session s = null;
+                try {
+                    URL u = new URL(url);
+                    String auth = token;
+                    for (int hop = 0; ; hop++) {
+                        c = (HttpURLConnection) u.openConnection();
+                        c.setInstanceFollowRedirects(false);
+                        c.setConnectTimeout(20000);
+                        c.setReadTimeout(60000);
+                        c.setRequestProperty("Accept", "application/octet-stream");
+                        c.setRequestProperty("User-Agent", "terminal-class");
+                        if (auth != null && !auth.isEmpty()) c.setRequestProperty("Authorization", "Bearer " + auth);
+                        int code = c.getResponseCode();
+                        if (code >= 300 && code < 400 && hop < 5) {
+                            String loc = c.getHeaderField("Location");
+                            c.disconnect();
+                            if (loc == null) throw new Exception("跳转地址是空的");
+                            u = new URL(u, loc);
+                            auth = null;   // 跳到存文件的服务器后不能再带令牌
+                            continue;
+                        }
+                        if (code != 200) throw new Exception("下载失败，服务器回的是 " + code);
+                        break;
+                    }
+                    long total = c.getContentLengthLong();
+                    PackageInstaller pi = getPackageManager().getPackageInstaller();
+                    PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                    sp.setAppPackageName(getPackageName());
+                    int sid = pi.createSession(sp);
+                    s = pi.openSession(sid);
+                    long got = 0;
+                    int last = -2;
+                    try (InputStream in = c.getInputStream(); OutputStream o = s.openWrite("base.apk", 0, total > 0 ? total : -1)) {
+                        byte[] buf = new byte[65536];
+                        int n;
+                        while ((n = in.read(buf)) > 0) {
+                            o.write(buf, 0, n);
+                            got += n;
+                            int pct = total > 0 ? (int) (got * 100 / total) : -1;
+                            if (pct != last) { last = pct; tell("__upProg", String.valueOf(pct)); }
+                        }
+                        s.fsync(o);
+                    }
+                    if (got < 1000000) throw new Exception("下载下来的文件太小，不像安装包");
+                    Intent cb = new Intent(ACTION_INSTALL).setPackage(getPackageName());
+                    int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+                    s.commit(PendingIntent.getBroadcast(MainActivity.this, sid, cb, fl).getIntentSender());
+                    s.close();
+                    s = null;
+                    respond(id, 200, "ok");
+                } catch (Exception e) {
+                    if (s != null) { try { s.abandon(); } catch (Exception ignored) { } }
+                    respond(id, -1, e.getClass().getSimpleName() + ": " + e.getMessage());
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+            }).start();
         }
 
         /** 把全部记录存成一个文本文件，放进手机的 Download/终端小课 里。 */

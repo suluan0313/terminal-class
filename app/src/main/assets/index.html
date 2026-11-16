@@ -99,7 +99,19 @@ header button:active{color:var(--hi)}
 #editor{position:fixed;top:0;left:0;right:0;height:var(--vh,100%);z-index:20;background:var(--bg);display:flex;flex-direction:column;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .ed-top{display:flex;justify-content:space-between;gap:12px;padding:2px var(--pad);background:var(--fg);color:var(--bg)}
-#edText{font-size:calc(var(--fs)*var(--zoom,1));flex:1;min-height:0;resize:none;border:0;border-radius:0;outline:0;background:none;color:var(--fg);line-height:1.6;padding:8px var(--pad);caret-color:var(--fg)}
+.ed-body{flex:1;min-height:0;display:flex}
+#edNums{margin:0;flex:none;font:inherit;font-size:calc(var(--fs)*var(--zoom,1));line-height:1.6;padding:8px .8ch 8px var(--pad);color:var(--dim);text-align:right;overflow:hidden;user-select:none;-webkit-user-select:none;border-right:1px solid var(--rule)}
+#edNums[hidden]{display:none}
+#edText{font-size:calc(var(--fs)*var(--zoom,1));flex:1;min-width:0;min-height:0;resize:none;border:0;border-radius:0;outline:0;background:none;color:var(--fg);line-height:1.6;padding:8px var(--pad);caret-color:var(--fg)}
+#edText.code{white-space:pre;overflow-x:auto;padding-left:1ch}
+#bkText{width:100%;resize:none;background:var(--bg);color:var(--fg);border:1px solid #3a3a3a;border-radius:0;outline:0;padding:6px 1ch;margin:6px 0}
+#upBox{position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 44px);z-index:40;background:#161616;border:1px solid var(--fg);padding:10px 1.5ch;display:flex;gap:1.5ch;align-items:baseline}
+#upBox[hidden]{display:none}#upText{flex:1;color:var(--fg)}#upClose{color:var(--dim)}
+.tocTop{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--rule);border:1px solid var(--rule);margin:4px 0 10px}
+.tocTop button{padding:10px 0;background:var(--key);color:var(--fg)}
+.tocTop button:active{background:#2c2c2c}
+.steps button.quizBtn{color:var(--ok);margin-top:4px}.steps button.quizBtn .n{color:var(--ok)}
+.steps button.isQuiz span:last-child::after{content:"  小测";color:var(--dim)}
 .ed-msg{min-height:1.7em;padding:2px var(--pad);color:var(--warn);text-align:center}
 .ed-bar{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--rule);border-top:1px solid var(--rule)}
 .ed-bar button{height:calc(var(--fs)*2.6);background:var(--key);color:var(--fg)}
@@ -218,8 +230,8 @@ select{background:var(--bg);color:var(--fg);border:1px solid #3a3a3a;border-radi
 </div>
 
 <div id="editor" hidden>
-  <div class="ed-top"><span>GNU nano</span><span id="edName"></span></div>
-  <textarea id="edText" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" aria-label="文件内容"></textarea>
+  <div class="ed-top"><span>GNU nano</span><span id="edPos"></span><span id="edName"></span></div>
+  <div class="ed-body"><pre id="edNums" aria-hidden="true"></pre><textarea id="edText" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" aria-label="文件内容"></textarea></div>
   <div class="ed-msg" id="edMsg" role="status"></div>
   <div class="ed-bar" id="edBar"><button type="button" id="edIn" hidden>缩进 →</button><button type="button" id="edOut" hidden>← 减缩进</button><button type="button" id="edSave">^O 保存</button><button type="button" id="edExit">^X 退出</button></div>
 </div>
@@ -235,6 +247,7 @@ select{background:var(--bg);color:var(--fg);border:1px solid #3a3a3a;border-radi
     <form id="askForm"><input id="askInput" type="text" placeholder="比如：-l 是什么意思" autocomplete="off"><button class="ghost" type="submit">发送</button></form></div>
 </div></div>
 
+<div id="upBox" hidden role="status"><span id="upText"></span><button type="button" id="upClose">关闭</button></div>
 <div class="sheet" id="drawer" hidden><div class="box">
   <h3>目录 <button class="ghost" type="button" data-close>关闭</button></h3>
   <div id="toc"></div>
@@ -270,6 +283,15 @@ select{background:var(--bg);color:var(--fg);border:1px solid #3a3a3a;border-radi
   <div class="row" id="sysRow"><button class="ghost" type="button" id="btnSys">查看给老师的提示词</button><span id="sysState" class="note"></span></div>
   <div class="row" id="testRow"><button class="ghost" type="button" id="btnTest">试一下内置老师</button><span id="testOut" class="note"></span></div>
   <div class="row"><button class="ghost danger" type="button" id="btnWipe">清空全部进度</button><span id="wipeOut" class="note"></span></div>
+  <div class="field" id="upField"><label for="ghToken">自动更新</label>
+  <p class="note">填上 GitHub 令牌之后，每次打开软件会自己去看有没有新版本，有就弹窗问你要不要更新。令牌只存在这台手机上，只会发给 GitHub。怎么申请令牌，看使用手册的“自动更新”一节。</p>
+  <input type="password" id="ghToken" placeholder="github_pat_ 开头的那一长串" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <div class="row"><button class="ghost" type="button" id="upCheck">保存并检查更新</button><span id="upMsg" class="note"></span></div></div>
+  <div class="field"><label>备份</label>
+  <p class="note">进度、复习记录、聊过的记录、~/my 里的文件，都只存在这台手机的这个软件里，卸载或清数据就没了。导出成一个文件留着，换手机或重装后再导入。接口密钥和外部连接的设置<b>不会</b>导出，导入后要重新填。</p>
+  <div class="row"><button class="ghost" type="button" id="bkOut">导出备份</button><button class="ghost" type="button" id="bkIn">导入备份</button></div>
+  <div id="bkPaste" hidden><textarea id="bkText" rows="4" spellcheck="false" placeholder="把备份文件里的全部内容粘贴到这里"></textarea><div class="row"><button class="ghost" type="button" id="bkGo">用粘贴的内容导入</button></div></div>
+  <p class="note" id="bkMsg" role="status"></p></div>
   <p class="note" id="verLine"></p>
 </div></div>
 
@@ -2914,8 +2936,112 @@ FL({ch:'小项目：待办清单',title:'用一用自己做的工具',file:'todo
  wrong:(r,sh)=>{const q=fp(r,'todo.py');if(!q)return null;const t=todoList(sh)||[];if(q.argv.length>=3&&q.argv[1]==='add')return t.length>=2?'+记下了，现在清单里有 '+t.length+' 件事。不带参数运行一次，把它们列出来：<code>python3 todo.py</code>':'+记下了。再记一件，凑够两件。';if(q.argv.length===1&&t.length<2)return '+清单列出来了，不过里面还不到两件事。再用 <code>python3 todo.py add 某件事</code> 记一件。';return '不带参数运行时，应该把清单里的每件事都打印出来。';},
  pass:'你做出了一个真正能用的工具：能接收命令、能保存数据、关掉再开也不丢。从 <code>print("你好")</code> 一路走到这里，变量、判断、循环、列表、字典、函数、模块、文件、报错处理、类，Python 的主干你已经都走过一遍了。往后就是多写：想到什么小麻烦事，就试着写个程序去解决它。忘了什么随时敲 <code>#</code> 问。'}),
 );
-for(const L of PYL)LESSONS.push(L);
 
+
+/* ================= Python 课程：每章最后的小测（不给现成代码，自己写） ================= */
+const QT='<p><b>这一步是本章的小测。</b>不给现成的代码，只告诉你要做成什么样，怎么写由你决定。写法不止一种，结果对就算过。</p><p>卡住了可以点右上角“帮助”要提示，也可以敲 <code>#</code> 问老师；但先自己想一想。</p>';
+function quiz(L){L.quiz=true;L.ch=L.ch;let k=-1;PYL.forEach((x,i)=>{if(x.ch===L.ch)k=i;});PYL.splice(k+1,0,L);}
+{const b=PYL.find(x=>x.title==='练手：谁更大');if(b)b.quiz=true;}
+quiz(RL({ch:'认识 Python',title:'小测：算完再说出来',
+ teach:QT+'<p>要求：一句话，让 Python 先算出 <code>(15 + 27) * 3</code>，再把结果用 <code>print</code> 打印出来。</p>',
+ goal:'用一句 <code>print</code> 打印出 (15 + 27) * 3 的结果',sol:['print((15 + 27) * 3)'],
+ hints:['print 的括号里不光能放文字，也能直接放一个算式。算式不要加引号。','<code>print((15 + 27) * 3)</code>：算式自己有一对括号，print 又有一对，所以是两层。'],
+ check:(r)=>{const p=rp(r);return !!p&&/print\s*\(/.test(p.src)&&outIs(p,'126');},
+ wrong:(r)=>{const p=rp(r);if(p&&outIs(p,'126'))return '算对了，是 126。不过这一步要用 <code>print(...)</code> 把它打印出来。';if(p&&outIs(p,'96'))return '得到 96，说明先算了 27 × 3。15 + 27 要用括号括起来，才会先加后乘。';if(p&&/print/.test(p.src)&&/\(15/.test(p.out))return '打印出来的是算式本身，因为它被引号包住，成了一段文字。去掉引号，Python 才会去算。';return null;},
+ pass:'126。print 里可以直接放算式，它会先算再打印。'}));
+quiz(RL({ch:'变量和数字',title:'小测：一共多少瓶',
+ teach:QT+'<p>要求：超市进货，买了 7 箱水，每箱 24 瓶。</p><p>建三个变量：<code>boxes</code> 存箱数，<code>per_box</code> 存每箱的瓶数，<code>bottles</code> 存总瓶数。总瓶数要用前两个变量<b>算出来</b>，不要自己心算了直接填。</p>',
+ goal:'建好 <code>boxes</code>、<code>per_box</code>、<code>bottles</code> 三个变量，其中 bottles 是算出来的总瓶数',sol:['boxes = 7','per_box = 24','bottles = boxes * per_box'],
+ hints:['一共三句，一句建一个变量。第三句的等号右边是前两个变量相乘。','<code>boxes = 7</code>，<code>per_box = 24</code>，<code>bottles = boxes * per_box</code>'],
+ check:(r,sh)=>{const p=rp(r);return !!p&&pv(sh,'boxes')===7&&pv(sh,'per_box')===24&&pv(sh,'bottles')===168&&/bottles\s*=.*(boxes|per_box)/.test(p.src);},
+ wrong:(r,sh)=>{const p=rp(r);if(!p)return null;const a=pv(sh,'boxes'),b=pv(sh,'per_box'),c=pv(sh,'bottles');if(c===168&&a===7&&b===24)return '数是对的，不过 bottles 要用前两个变量算出来：<code>bottles = boxes * per_box</code>';if(c!==undefined&&c!==168)return 'bottles 里现在是 '+pyEsc(JSON.stringify(c))+'，应该是 7 × 24 = 168。';
+   const todo=[];if(a!==7)todo.push('<code>boxes</code>（应该是 7）');if(b!==24)todo.push('<code>per_box</code>（应该是 24）');if(c===undefined)todo.push('<code>bottles</code>');return todo.length?'+还差：'+todo.join('、')+'。':null;},
+ pass:'168 瓶。哪天变成进 9 箱，只要改 boxes 再重新算一次 bottles 就行。'}));
+quiz(RL({ch:'文字：字符串',title:'小测：拼一句话',setup:'city = "chengdu"',
+ teach:QT+'<p>我已经建好了变量 <code>city = "chengdu"</code>。</p><p>要求：建一个变量 <code>s</code>，内容是 <code>我在CHENGDU</code>。其中城市名要从 <code>city</code> 变过来（变成大写），不能自己直接打大写字母。</p>',
+ goal:'用 <code>city</code> 做出变量 <code>s</code>，内容是 <code>我在CHENGDU</code>',sol:['s = f"我在{city.upper()}"'],
+ hints:['两件事：把 city 变大写（字符串的 .upper() 方法），再接到“我在”后面（用加号，或者 f-string）。','<code>s = "我在" + city.upper()</code>，或者 <code>s = f"我在{city.upper()}"</code>'],
+ check:(r,sh)=>{const p=rp(r);return !!p&&pv(sh,'s')==='我在CHENGDU'&&pv(sh,'city')==='chengdu'&&/upper/.test(p.src);},
+ wrong:(r,sh)=>{const p=rp(r);if(!p)return null;const s=pv(sh,'s');if(pv(sh,'city')!=='chengdu')return 'city 被改掉了。先敲 <code>city = "chengdu"</code> 改回来；大写的结果应该放进 s，不要动 city。';if(s==='我在chengdu')return '接上了，但城市名还是小写。用 <code>city.upper()</code> 变成大写。';if(s==='我在CHENGDU')return '内容对了，不过大写要用 <code>.upper()</code> 从 city 变出来，不要直接打。';if(typeof s==='string')return 's 现在是 <code>'+pyEsc(s)+'</code>，要的是 <code>我在CHENGDU</code>，中间没有空格。';return null;},
+ pass:'<code>我在CHENGDU</code>。f-string 的花括号里可以直接调用方法。'}));
+quiz(FL({ch:'把程序写进文件',title:'小测：翻一倍',file:'double.py',
+ teach:QT+'<p>要求：写一个程序 <code>double.py</code>。它先问用户要一个整数，然后把这个数的<b>两倍</b>打印出来。</p><p>比如输入 21，要打印出 42。</p>',
+ goal:'新建 <code>double.py</code>：输入一个整数，打印它的两倍。写好后运行一次试试',sol:wr('double.py','n = int(input("输入一个整数："))\nprint(n * 2)\n','python3 double.py','21'),solText:'<code>nano double.py</code> 写入 <code>n = int(input("输入一个整数："))</code> 和 <code>print(n * 2)</code>，保存退出，<code>python3 double.py</code>，输入一个整数',
+ hints:['两行就够：一行拿到输入并转成整数，一行打印乘以 2 的结果。','记得 input 拿到的是文字，要用 <code>int()</code> 包起来才能算。'],
+ check:(r,sh)=>{const p=fp(r,'double.py');if(!p||!kw(p,/input\s*\(/))return false;const a=dry(sh,'double.py',['21']),b=dry(sh,'double.py',['-4']);return okDry(a)&&okDry(b)&&/(^|\D)42(\D|$)/.test(a.out)&&a.out.replace(/输入.*?：|：/g,'').indexOf('2121')<0&&/-8/.test(b.out);},
+ wrong:(r,sh)=>{const p=r.py;if(p&&p.mode==='file'&&p.exc==='ValueError')return '+程序可能没错，是你输入的不是整数。再运行一次，输入一个整数。';const q=fp(r,'double.py');if(!q)return null;if(!kw(q,/input\s*\(/))return '程序里要用 <code>input()</code> 向用户要一个数。';const a=dry(sh,'double.py',['21']);if(a.exc)return '我输入 21 去试你的程序，它报错了（'+pyEsc(a.exc)+'）。';if(a.out.includes('2121'))return '我输入 21，它打印出了 2121：文字乘以 2 是把文字重复两遍。输入要先用 <code>int()</code> 转成数字。';return '我输入 21，它应该打印出 42，现在不对。';},
+ pass:'我另外用 21 和 -4 试过了，都对。'}));
+quiz(FL({ch:'让程序做判断',title:'小测：正数、负数还是零',file:'sign.py',
+ teach:QT+'<p>要求：写一个程序 <code>sign.py</code>。输入一个整数：</p><p>大于 0，打印 <code>正数</code>；小于 0，打印 <code>负数</code>；等于 0，打印 <code>零</code>。</p>',
+ goal:'新建 <code>sign.py</code>：输入一个整数，说出它是“正数”“负数”还是“零”。写好后运行试试',sol:wr('sign.py','n = int(input("输入一个整数："))\nif n > 0:\n    print("正数")\nelif n < 0:\n    print("负数")\nelse:\n    print("零")\n','python3 sign.py','5'),solText:'<code>nano sign.py</code>：先 <code>n = int(input(...))</code>，再用 if / elif / else 分三种情况各 print 一句。保存退出，<code>python3 sign.py</code>',
+ hints:['三种情况，正好是 if、elif、else 各管一种。','<code>if n &gt; 0:</code> 打印正数；<code>elif n &lt; 0:</code> 打印负数；<code>else:</code> 打印零。'],
+ check:(r,sh)=>{const p=fp(r,'sign.py');if(!p)return false;const t=v=>dry(sh,'sign.py',[v]);const a=t('5'),b=t('-3'),c=t('0');const o=x=>x.out.replace(/^.*[：:?？]/,'');
+   return [a,b,c].every(okDry)&&o(a).includes('正数')&&!o(a).includes('负数')&&o(b).includes('负数')&&!o(b).includes('正数')&&o(c).includes('零')&&!o(c).includes('正数')&&!o(c).includes('负数');},
+ wrong:(r,sh)=>{const p=r.py;if(p&&p.mode==='file'&&p.exc==='ValueError')return '+再运行一次，输入一个整数。';const q=fp(r,'sign.py');if(!q)return null;const t=v=>dry(sh,'sign.py',[v]);const a=t('5'),b=t('-3'),c=t('0');
+   if(![a,b,c].every(okDry))return '我换了几个数去试，程序报错了。检查输入有没有用 <code>int()</code> 转。';if(!a.out.includes('正数'))return '我输入 5，它应该说“正数”。';if(!b.out.includes('负数'))return '我输入 -3，它应该说“负数”。';if(!c.out.includes('零'))return '我输入 0，它应该说“零”。0 既不大于 0 也不小于 0，要单独一种情况。';return '每种情况只能说一句。检查是不是用了 if / elif / else，而不是三个各自独立的 if。另外提示语里不要出现“正数”“负数”“零”这几个词，不然分不清是提示还是回答。';},
+ pass:'我用 5、-3 和 0 都试过了，三种情况都判对了。'}));
+quiz(FL({ch:'让程序重复干活',title:'小测：奇数加起来',file:'odd.py',
+ teach:QT+'<p>要求：写一个程序 <code>odd.py</code>，算出 1 到 20 之间所有<b>奇数</b>（1、3、5……19）的和，并打印出来。</p><p>要用循环来加，不要心算。</p>',
+ goal:'新建 <code>odd.py</code>：用循环算出 1 到 20 之间所有奇数的和，打印出来',sol:wr('odd.py','total = 0\nfor i in range(1, 20, 2):\n    total = total + i\nprint(total)\n'),solText:'<code>nano odd.py</code>：存钱罐 <code>total = 0</code>，<code>for i in range(1, 20, 2):</code> 里面累加，最后顶格 <code>print(total)</code>。保存退出，<code>python3 odd.py</code>',
+ hints:['还是“存钱罐”的套路。怎么只拿到奇数？一种办法是让 range 每次跳 2；另一种是循环里用 if 判断除以 2 余不余 1。','<code>for i in range(1, 20, 2):</code> 给出的正好是 1、3、5……19。'],
+ check:(r)=>{const p=fp(r,'odd.py');return !!p&&kw(p,/\b(for|while)\b/)&&outLines(p).slice(-1)[0]==='100';},
+ wrong:(r)=>{const p=fp(r,'odd.py');if(!p)return null;const o=outLines(p),l=o.slice(-1)[0];if(!kw(p,/\b(for|while)\b/))return '这一步要用循环来加。';if(l==='210')return '得到 210，这是 1 到 20 全部加起来了。只要奇数。';if(l==='110')return '得到 110，加的是偶数。奇数是除以 2 余 1 的那些，或者让 range 从 1 开始每次跳 2。';if(l==='81')return '得到 81，少加了 19。检查 range 的结尾：要包含 19，结尾至少写 20。';if(!o.length)return '程序没有打印东西。循环结束后要顶格 print 一次总和。';if(o.length>3)return '+打印了好多行。print 应该顶格放在循环外面，只打印最后的总和。';return '结果应该是 100。';},
+ pass:'100。'}));
+quiz(FL({ch:'列表：一串东西',title:'小测：挑出大的',file:'big.py',
+ teach:QT+'<p>要求：写一个程序 <code>big.py</code>。程序开头有一个列表：</p>'+pre_('nums = [4, 11, 7, 20, 3]')+'<p>用循环把里面<b>大于 6</b> 的数挑出来，放进一个新列表 <code>big</code>，最后把 <code>big</code> 打印出来。</p>',
+ goal:'新建 <code>big.py</code>：从 <code>nums</code> 里挑出大于 6 的数放进新列表 <code>big</code>，并打印 big',sol:wr('big.py','nums = [4, 11, 7, 20, 3]\nbig = []\nfor n in nums:\n    if n > 6:\n        big.append(n)\nprint(big)\n'),solText:'<code>nano big.py</code>：先 <code>nums = [...]</code> 和空列表 <code>big = []</code>，for 遍历 nums，if 大于 6 就 <code>big.append(n)</code>，最后顶格 <code>print(big)</code>。保存退出，<code>python3 big.py</code>',
+ hints:['先建一个空列表 <code>big = []</code>。遍历 nums，碰到大于 6 的就 append 进去。','for 里面套 if，if 里面是 <code>big.append(n)</code>，一共两层缩进。'],
+ check:(r,sh)=>{const p=fp(r,'big.py');return !!p&&kw(p,/\bfor\b/)&&same(fv(sh,'big'),[11,7,20])&&same(fv(sh,'nums'),[4,11,7,20,3])&&p.out.includes('11')&&p.out.includes('20');},
+ wrong:(r,sh)=>{const p=fp(r,'big.py');if(!p)return null;const b=fv(sh,'big');if(!same(fv(sh,'nums'),[4,11,7,20,3]))return '开头的列表要原样是 <code>nums = [4, 11, 7, 20, 3]</code>，不要改动它。';if(b===undefined)return '程序里还没有 <code>big</code> 这个列表。';if(same(b,[11,7,20])&&!kw(p,/\bfor\b/))return 'big 的内容是对的，不过要用循环从 nums 里挑出来，不要自己直接写。';if(same(b,[11,7,20]))return 'big 挑对了。最后把它 print 出来。';if(same(b,[4,3]))return '挑出来的是小于 6 的。条件是 <code>n &gt; 6</code>。';if(same(b,[]))return 'big 是空的，没有东西被放进去。检查 <code>big.append(n)</code> 是不是在 if 里面、if 是不是在 for 里面。';return 'big 现在是 '+pyEsc(JSON.stringify(b))+'，应该是 [11, 7, 20]。';},
+ pass:'<code>[11, 7, 20]</code>。“遍历、判断、收集”是处理列表最常见的套路。'}));
+quiz(FL({ch:'字典、元组和集合',title:'小测：数字母',file:'count.py',
+ teach:QT+'<p>要求：写一个程序 <code>count.py</code>，数一数 <code>"banana"</code> 这个词里每个字母各出现了几次。</p><p>程序开头是 <code>word = "banana"</code>。结果放进一个字典 <code>counts</code>：键是字母，值是次数。最后把 counts 打印出来。</p><p>这一题比前面的难一点。思路：从一个空字典开始，把 word 里的字母一个个拿出来；每拿到一个字母，就把它在字典里的次数加 1。</p>',
+ goal:'新建 <code>count.py</code>：统计 <code>word = "banana"</code> 里每个字母出现的次数，放进字典 <code>counts</code> 并打印',sol:wr('count.py','word = "banana"\ncounts = {}\nfor ch in word:\n    counts[ch] = counts.get(ch, 0) + 1\nprint(counts)\n'),solText:'<code>nano count.py</code>：<code>word = "banana"</code>，<code>counts = {}</code>，<code>for ch in word:</code> 里面写 <code>counts[ch] = counts.get(ch, 0) + 1</code>，最后顶格 <code>print(counts)</code>。保存退出，<code>python3 count.py</code>',
+ hints:['难点是：第一次碰到某个字母时，字典里还没有它，直接 <code>counts[ch] + 1</code> 会报 KeyError。想想哪个方法能“取不到就给个备用值”。','<code>counts[ch] = counts.get(ch, 0) + 1</code>：有就取出原来的次数，没有就当 0，然后加 1 存回去。'],
+ check:(r,sh)=>{const p=fp(r,'count.py');const c=fv(sh,'counts');return !!p&&kw(p,/\b(for|while)\b/)&&!!c&&c.b===1&&c.a===3&&c.n===2&&Object.keys(c).length===3&&p.out.trim().length>0&&fv(sh,'word')==='banana';},
+ wrong:(r,sh)=>{const p=r.py;if(p&&p.mode==='file'&&p.exc==='KeyError')return '报了 KeyError：第一次碰到某个字母时，字典里还没有这个键，所以取不到。用 <code>counts.get(ch, 0)</code> 来取，没有的时候就当它是 0。';const q=fp(r,'count.py');if(!q)return null;const c=fv(sh,'counts');if(fv(sh,'word')!=='banana')return '开头要有 <code>word = "banana"</code>。';if(c===undefined||c===null||typeof c!=='object'||Array.isArray(c))return '程序里要有一个叫 <code>counts</code> 的字典，先从空字典 <code>{}</code> 开始。';
+   if(c.b===1&&c.a===3&&c.n===2&&!kw(q,/\b(for|while)\b/))return '结果是对的，不过要让程序用循环数出来，不要自己数好直接写。';if(c.b===1&&c.a===3&&c.n===2)return '数对了。最后把 counts 打印出来。';if(c.b===1&&c.a===1&&c.n===1)return '每个字母的次数都是 1：每次都重新存成了 1，没有在原来的基础上加。要写成 <code>counts.get(ch, 0) + 1</code>。';if(!Object.keys(c).length)return 'counts 还是空的。循环里要往里存东西：<code>counts[ch] = ...</code>';return 'counts 现在是 '+pyEsc(JSON.stringify(c))+'。应该是 b 出现 1 次，a 出现 3 次，n 出现 2 次。';},
+ pass:'b 一次，a 三次，n 两次。“用字典计数”是个非常经典的用法，统计词频、统计票数都是这一招。'}));
+quiz(FL({ch:'模块：别人造好的工具',title:'小测：掷两次骰子',file:'dice.py',
+ teach:QT+'<p>要求：写一个程序 <code>dice.py</code>，用 <code>random</code> 模块掷<b>两次</b>骰子（每次是 1 到 6 的随机整数），然后打印三个数，每个数占一行：第一次的点数、第二次的点数、两次的和。</p><p>每次运行，结果都应该可能不一样。</p>',
+ goal:'新建 <code>dice.py</code>：掷两次骰子，分三行打印出两次的点数和它们的和',sol:wr('dice.py','import random\n\na = random.randint(1, 6)\nb = random.randint(1, 6)\nprint(a)\nprint(b)\nprint(a + b)\n'),solText:'<code>nano dice.py</code>：<code>import random</code>，<code>a = random.randint(1, 6)</code>，<code>b = random.randint(1, 6)</code>，然后三句 print：a、b、a + b。保存退出，<code>python3 dice.py</code>',
+ hints:['两次的结果要分别存进两个变量，不然算和的时候就拿不到了。','<code>a = random.randint(1, 6)</code>，b 也一样，最后 <code>print(a + b)</code>。'],
+ check:(r,sh)=>{const p=fp(r,'dice.py');if(!p||!kw(p,/\b(import\s+random|from\s+random\s+import)\b/)||!kw(p,/randint|randrange|choice/))return false;const ok=o=>{const m=(o.match(/-?\d+/g)||[]).map(Number);if(m.length<3)return false;const [a,b,c]=m.slice(-3);return a>=1&&a<=6&&b>=1&&b<=6&&c===a+b;};
+   let outs=new Set();for(let s=1;s<=6;s++){const d=PY.run(sh,{src:p.src,path:p.path,argv:[p.path],inputs:[],eof:true,seed:s*7919,dry:true});if(d.exc||!ok(d.out))return false;outs.add(d.out);}return ok(p.out)&&outs.size>1;},
+ wrong:(r,sh)=>{const p=fp(r,'dice.py');if(!p)return null;if(!kw(p,/\b(import\s+random|from\s+random\s+import)\b/))return '程序里要先导入 random 模块。';const m=(p.out.match(/-?\d+/g)||[]).map(Number);if(m.length<3)return '要打印出三个数：两次的点数，还有它们的和。现在不够三个。';const [a,b,c]=m.slice(-3);if(a<1||a>6||b<1||b>6)return '骰子的点数应该在 1 到 6 之间：<code>random.randint(1, 6)</code>';if(c!==a+b)return '第三个数应该是前两个的和。'+a+' 加 '+b+' 应该是 '+(a+b)+'，打印出来的却是 '+c+'。多半是算和的时候又重新掷了一次：两次的结果要先存进变量，再用变量去加。';return '我多运行了几次，每次结果都一模一样，不像是随机的。两个点数都要用 randint 掷出来。';},
+ pass:'我替你多掷了几次，每次点数都在 1 到 6 之间，和也都对得上。'}));
+quiz(FL({ch:'读写文件',title:'小测：数一数有几行',file:'lines.py',files:{'notes.txt':NOTES},
+ teach:QT+'<p>要求：写一个程序 <code>lines.py</code>，打开 <code>notes.txt</code>，数出它一共有<b>多少行</b>，把这个数打印出来。</p><p>程序要真的去读文件来数。我检查的时候会悄悄换一份行数不同的文件去试。</p>',
+ goal:'新建 <code>lines.py</code>：数出 <code>notes.txt</code> 有多少行并打印',sol:wr('lines.py','count = 0\nwith open("notes.txt") as f:\n    for line in f:\n        count = count + 1\nprint(count)\n'),solText:'<code>nano lines.py</code>：<code>count = 0</code>，<code>with open("notes.txt") as f:</code> 里面 <code>for line in f:</code> 每轮 count 加 1，最后顶格 <code>print(count)</code>。保存退出，<code>python3 lines.py</code>',
+ hints:['一行一行地读，每读到一行，计数器加 1。','<code>for line in f:</code> 每轮拿到一行；循环前 <code>count = 0</code>，循环里 <code>count = count + 1</code>。'],
+ check:(r,sh)=>{const p=fp(r,'lines.py');if(!p||!kw(p,/open\s*\(/)||outLines(p).slice(-1)[0]!=='2')return false;const f=PD+'/notes.txt',old=rd(sh,f);sh.writeFile(f,'一\n二\n三\n四\n五\n',false);const d=dry(sh,'lines.py',[]);sh.writeFile(f,old,false);return okDry(d)&&outLines(d).slice(-1)[0]==='5';},
+ wrong:(r,sh)=>{const p=r.py;if(p&&p.mode==='file'&&p.exc==='FileNotFoundError')return '找不到文件。文件名是 <code>notes.txt</code>，检查引号里的拼写。';const q=fp(r,'lines.py');if(!q)return null;if(!kw(q,/open\s*\(/))return '程序要用 <code>open()</code> 真的去打开 notes.txt 来数。';const l=outLines(q).slice(-1)[0];if(l!=='2')return 'notes.txt 现在有 2 行，程序最后应该打印出 2'+(l?'，现在打印的是 '+pyEsc(l):'，现在什么都没打印')+'。';return '现在这份文件数对了。但我换了一份 5 行的文件去试，你的程序没有打印出 5。行数要真的数出来，不能写死。';},
+ pass:'我换了一份 5 行的文件去试，你的程序也数对了。'}));
+quiz(FL({ch:'出错了怎么办',title:'小测：不会崩的除法',file:'safediv.py',
+ teach:QT+'<p>要求：写一个程序 <code>safediv.py</code>，里面定义一个函数 <code>safe_div(a, b)</code>：</p><p>正常情况下，<b>返回</b> a 除以 b 的结果；</p><p>如果 b 是 0，不能让程序崩溃，而是<b>返回</b> <code>None</code>。</p><p>文件最后调用一次并把结果打印出来，方便你自己看。</p>',
+ goal:'新建 <code>safediv.py</code>，写出函数 <code>safe_div(a, b)</code>：能除就返回结果，除数是 0 就返回 None',sol:wr('safediv.py','def safe_div(a, b):\n    try:\n        return a / b\n    except ZeroDivisionError:\n        return None\n\nprint(safe_div(6, 3))\n'),solText:'<code>nano safediv.py</code>：<code>def safe_div(a, b):</code> 里面 <code>try:</code> 返回 <code>a / b</code>，<code>except ZeroDivisionError:</code> 返回 <code>None</code>；最后 <code>print(safe_div(6, 3))</code>。保存退出，<code>python3 safediv.py</code>',
+ hints:['两种办法都行：用 try / except 接住除零错误；或者用 if 先检查 b 是不是 0。','<code>try:</code> 下面 <code>return a / b</code>，<code>except ZeroDivisionError:</code> 下面 <code>return None</code>。注意它们都在函数里面，要多缩进一层。'],
+ check:(r,sh)=>{const p=fp(r,'safediv.py');return !!p&&fv(sh,'safe_div(6, 3)')===2&&fv(sh,'safe_div(1, 4)')===0.25&&!PY.exc(sh,'safe_div(1, 0)','file')&&fv(sh,'safe_div(1, 0) is None')===true&&fv(sh,'safe_div(0, 5)')===0;},
+ wrong:(r,sh)=>{const q=fp(r,'safediv.py');if(!q)return null;if(fv(sh,'callable(safe_div)')!==true)return '还没有定义名叫 <code>safe_div</code> 的函数。';if(PY.exc(sh,'safe_div(6, 3)','file'))return '我试着调用 <code>safe_div(6, 3)</code>，出错了。函数要接收两个参数。';const v=fv(sh,'safe_div(6, 3)');if(v===null)return '我调用了 <code>safe_div(6, 3)</code>，它没有交出结果。要用 <code>return</code> 把 a / b 返回，不是 print。';if(v!==2)return '我调用了 <code>safe_div(6, 3)</code>，应该得到 2.0。';
+   const e=PY.exc(sh,'safe_div(1, 0)','file');if(e)return '我调用了 <code>safe_div(1, 0)</code>，程序崩了（'+pyEsc(e)+'）。除数是 0 的情况要接住，返回 None。';if(fv(sh,'safe_div(1, 0) is None')!==true)return '我调用了 <code>safe_div(1, 0)</code>，没有崩，但返回的不是 <code>None</code>。None 是 Python 里表示“没有”的值，首字母大写，不加引号。';if(fv(sh,'safe_div(0, 5)')!==0)return '我调用了 <code>safe_div(0, 5)</code>：0 除以 5 是正常的除法，应该得到 0.0。要检查的是除数 b，不是 a。';return null;},
+ pass:'我试了能除的、除数是 0 的、被除数是 0 的，三种都对。'}));
+quiz(FL({ch:'类和对象',title:'小测：会叫的狗',file:'dog.py',
+ teach:QT+'<p>要求：写一个程序 <code>dog.py</code>，定义一个类 <code>Dog</code>：</p><p>造一只狗时要给它名字，比如 <code>Dog("阿黄")</code>，名字记在 <code>name</code> 属性里；</p><p>它有一个方法 <code>bark()</code>，<b>返回</b>一句话：名字，后面跟 <code>：汪</code>。比如阿黄的 bark() 返回 <code>阿黄：汪</code>（冒号是中文的）。</p><p>文件最后造一只狗，把它 bark() 的结果打印出来。</p>',
+ goal:'新建 <code>dog.py</code>，写出类 <code>Dog</code>：有 <code>name</code> 属性，有返回“名字：汪”的 <code>bark()</code> 方法',sol:wr('dog.py','class Dog:\n    def __init__(self, name):\n        self.name = name\n\n    def bark(self):\n        return self.name + "：汪"\n\nd = Dog("阿黄")\nprint(d.bark())\n'),solText:'<code>nano dog.py</code>：<code>class Dog:</code> 里面写 <code>__init__(self, name)</code> 把名字存进 <code>self.name</code>，再写 <code>bark(self)</code> 返回 <code>self.name + "：汪"</code>；最后造一只狗并 <code>print(d.bark())</code>。保存退出，<code>python3 dog.py</code>',
+ hints:['结构和前面的 Cat 一样：一个 __init__ 记名字，一个方法。区别是这次方法要 return，不是 print。','<code>def bark(self):</code> 下面是 <code>return self.name + "：汪"</code>'],
+ check:(r,sh)=>{const p=fp(r,'dog.py');return !!p&&p.out.trim().length>0&&fv(sh,'Dog("测试").name')==='测试'&&fv(sh,'Dog("测试").bark()')==='测试：汪'&&fv(sh,'Dog("阿黄").bark()')==='阿黄：汪';},
+ wrong:(r,sh)=>{const q=fp(r,'dog.py');if(!q)return null;if(fv(sh,'callable(Dog)')!==true)return '还没有定义名叫 <code>Dog</code> 的类（D 大写）。';if(PY.exc(sh,'Dog("测试")','file'))return '我试着造一只狗 <code>Dog("测试")</code>，出错了。检查 <code>def __init__(self, name):</code>，init 前后各两个下划线。';if(fv(sh,'Dog("测试").name')!=='测试')return '我造了一只叫“测试”的狗，但它的 name 属性不对。<code>__init__</code> 里要写 <code>self.name = name</code>。';
+   const e=PY.exc(sh,'Dog("测试").bark()','file');if(e)return '我让狗 bark()，出错了（'+pyEsc(e)+'）。检查 <code>def bark(self):</code> 是不是在类里面，括号里有没有 self。';const v=fv(sh,'Dog("测试").bark()');if(v===null)return '我让狗 bark()，它没有交出东西。这一步 bark 要 <code>return</code> 那句话，不是直接 print。';if(typeof v==='string'&&/测试[:：]\s*汪/.test(v))return '很接近了。要的是 <code>测试：汪</code>，冒号是中文的全角冒号，前后没有空格；你返回的是 <code>'+pyEsc(v)+'</code>。';if(v!=='测试：汪')return '我让一只叫“测试”的狗 bark()，应该得到 <code>测试：汪</code>，实际得到的是 <code>'+pyEsc(JSON.stringify(v))+'</code>。';return '类写对了。最后造一只狗，把 bark() 的结果 print 出来。';},
+ pass:'我另造了两只狗去试，叫声都对。从零写出一个类，这一章就算真的会了。'}));
+quiz(RL({ch:'更地道的写法',title:'小测：一行搞定',setup:'words = ["apple", "kiwi", "banana", "fig"]',
+ teach:QT+'<p>我已经建好了 <code>words = ["apple", "kiwi", "banana", "fig"]</code>。</p><p>要求：用<b>一行</b>列表推导式，挑出长度大于 4 的词，并且把它们变成大写。</p><p>结果应该是 <code>[\'APPLE\', \'BANANA\']</code>。</p>',
+ goal:'用一行推导式从 <code>words</code> 里做出 <code>[\'APPLE\', \'BANANA\']</code>：长度大于 4 的词，变成大写',sol:['[w.upper() for w in words if len(w) > 4]'],
+ hints:['推导式的三段：最前面是“对每一项做什么”（变大写），中间是 for，最后是 if 条件（长度大于 4）。','<code>[w.upper() for w in words if len(w) &gt; 4]</code>'],
+ check:(r)=>{const p=rp(r);return !!p&&/\bfor\b[\s\S]*\bif\b/.test(noStr(p.src))&&outIs(p,"['APPLE', 'BANANA']");},
+ wrong:(r)=>{const p=rp(r);if(!p)return null;if(outIs(p,"['apple', 'banana']"))return '挑对了，但还没变大写。最前面的 <code>w</code> 改成 <code>w.upper()</code>。';if(outIs(p,"['APPLE', 'KIWI', 'BANANA', 'FIG']"))return '都变大写了，但没有筛选。最后加上 <code>if len(w) &gt; 4</code>。';if(outIs(p,"['APPLE', 'KIWI', 'BANANA']"))return 'kiwi 正好 4 个字母，“大于 4”不包含它。条件用 <code>&gt; 4</code>，不是 <code>&gt;= 4</code>。';if(outIs(p,"['APPLE', 'BANANA']"))return '结果对了，不过这一步要用带 for 和 if 的一行推导式做出来。';return null;},
+ pass:'加工和筛选一行完成。'}));
+
+for(const L of PYL)LESSONS.push(L);
 /*CORE-END*/
 
 /* ---------- 界面 ---------- */
@@ -2925,7 +3051,7 @@ const store={get(k,d){try{const v=localStorage.getItem('tc.'+k);return v===null?
 
 const calm=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 const sh=new Shell();
-const S={i:0,max:0,pmax:0,fails:0,pdone:0,noFollow:false,told:false,qa:[],hold:false,anchor:null,live:false,snap:null,snapCwd:HOME,hintShown:0,recent:[],hpos:-1,draft:''};
+const S={i:0,max:0,pmax:0,rev:null,fails:0,pdone:0,noFollow:false,told:false,qa:[],hold:false,anchor:null,live:false,snap:null,snapCwd:HOME,hintShown:0,recent:[],hpos:-1,draft:''};
 const cfg=Object.assign({mode:'builtin',auto:true,base:'',key:'',model:'',provider:'',customBase:'',keys:null,models:null},store.get('cfg',{}));
 if(window.NativeBridge&&cfg.mode==='builtin')cfg.mode='custom';
 let sampleFn=null,aiCtl=null,aiDenied=false;
@@ -2967,22 +3093,24 @@ function setFb(cls,html){fbEl=print(html,'card '+cls);return fbEl;}
 function settle(anchor){const o=$('term');S.anchor=anchor;const target=Math.max(0,Math.min(anchor.offsetTop-8,o.scrollHeight-o.clientHeight));
   if(TW.q.length||S.noFollow)return;if(target>o.scrollTop+1)o.scrollTo({top:target,behavior:calm?'auto':'smooth'});}
 function toCard(el){settle(el);}
-function lessonCard(){const L=LESSONS[S.i];
+function lessonCard(full){const L=LESSONS[S.i];
+  if(L&&S.rev&&!full)return print(`<span class="step">${esc(S.rev.label)} ${S.rev.k+1}/${S.rev.q.length}  ${esc(L.ch)}</span><h2>${esc(L.title)}</h2><p class="todo">${L.goal}</p>${L.parts?partsHtml(L):''}`,'card lesson');
+  if(!L&&!allDone())return print('<h2>自由练习</h2><p>这里没有题目，终端归你，想敲什么敲什么，搞乱了也没关系。</p><p>我把你送到了 <code>~/my</code>。这个目录是你自己的：放在里面的文件会<b>一直留着</b>，关掉软件再打开也在；别的目录每次进课都可能被重新摆过。</p><p>想写 Python：敲 <code>python3</code> 进交互模式，或者 <code>nano 名字.py</code> 写好再 <code>python3 名字.py</code> 运行。</p><p>想回去上课，点右上角“目录”。</p>','card lesson');
   const el=L?print(`<span class="step">${cOf(S.i)?'Python':'Linux'} ${S.i-cRange(cOf(S.i))[0]+1}/${cRange(cOf(S.i))[1]-cRange(cOf(S.i))[0]}  ${esc(L.ch)}</span><h2>${esc(L.title)}</h2>${L.teach}<p class="todo">${L.goal}</p>${L.parts?partsHtml(L):''}`,'card lesson')
-    :print('<h2>全部学完了</h2><p>Linux 和 Python 两门课都走完了。现在终端归你，想敲什么敲什么，搞乱了也没关系。想写 Python 就敲 <code>python3</code>。</p><table><tr><td><code>ls</code> <code>cd</code> <code>cat</code></td><td>看和走</td></tr><tr><td><code>mkdir</code> <code>cp</code> <code>mv</code> <code>rm</code> <code>nano</code></td><td>改东西</td></tr><tr><td><code>grep</code> <code>find</code> <code>|</code></td><td>找东西、接管道</td></tr><tr><td><code>chmod</code> <code>sudo</code></td><td>权限</td></tr><tr><td><code>ps</code> <code>top</code> <code>kill</code></td><td>进程</td></tr><tr><td><code>tar</code> <code>df</code> <code>du</code> <code>free</code></td><td>打包、看系统状况</td></tr><tr><td><code>apt</code> <code>ping</code> <code>curl</code></td><td>装软件、查网络</td></tr></table><p>敲 <code>help</code> 能看到全部命令，敲 <code>#</code> 加问题随时问老师。这里学的每一条，在真的 Linux 上都是同样的敲法。回 Termux 里照着再敲一遍，才算真的会了。</p>','card lesson');
+    :print('<h2>全部学完了</h2><p>Linux 和 Python 两门课都走完了。现在终端归你，想敲什么敲什么，搞乱了也没关系。想写 Python 就敲 <code>python3</code>。你自己的东西放在 <code>~/my</code> 里会一直留着。目录里的“复习”可以随时抽几题考考自己。</p><table><tr><td><code>ls</code> <code>cd</code> <code>cat</code></td><td>看和走</td></tr><tr><td><code>mkdir</code> <code>cp</code> <code>mv</code> <code>rm</code> <code>nano</code></td><td>改东西</td></tr><tr><td><code>grep</code> <code>find</code> <code>|</code></td><td>找东西、接管道</td></tr><tr><td><code>chmod</code> <code>sudo</code></td><td>权限</td></tr><tr><td><code>ps</code> <code>top</code> <code>kill</code></td><td>进程</td></tr><tr><td><code>tar</code> <code>df</code> <code>du</code> <code>free</code></td><td>打包、看系统状况</td></tr><tr><td><code>apt</code> <code>ping</code> <code>curl</code></td><td>装软件、查网络</td></tr></table><p>敲 <code>help</code> 能看到全部命令，敲 <code>#</code> 加问题随时问老师。这里学的每一条，在真的 Linux 上都是同样的敲法。回 Termux 里照着再敲一遍，才算真的会了。</p>','card lesson');
   return el;}
 function setHelp(open){$('help').hidden=!open;}
 let partsEl=null;
 function partsHtml(L){return '<ul>'+L.parts(sh).map(([label,done])=>`<li${done?' class="done"':''}>${esc(label)}</li>`).join('')+'</ul>';}
 function renderParts(show){const L=LESSONS[S.i];if(partsEl){partsEl.remove();partsEl=null;}if(!show||!L||!L.parts)return;partsEl=print(partsHtml(L),'card info');}
 function renderHead(){const free=S.i>=FREE,[a,b]=cRange(free?1:cOf(S.i)),n=b-a;
-  $('chap').textContent=free?'自由练习':LESSONS[S.i].ch;
-  $('count').textContent=free?`[${n}/${n}]`:`[${S.i-a+1}/${n}]`;
-  $('barfill').style.width=(free?100:Math.round((S.i-a)/n*100))+'%';
+  $('chap').textContent=free?'自由练习':S.rev?S.rev.label:LESSONS[S.i].ch;
+  $('count').textContent=S.rev&&!free?`[${S.rev.k+1}/${S.rev.q.length}]`:free?(allDone()?`[${n}/${n}]`:'[~]'):`[${S.i-a+1}/${n}]`;
+  $('barfill').style.width=(S.rev&&!free?Math.round(S.rev.k/S.rev.q.length*100):free?(allDone()?100:0):Math.round((S.i-a)/n*100))+'%';
   $('ps1').textContent=prompt();}
-function enter(i,quiet,anchor){if(!S.hold)S.noFollow=false;S.i=i;if(i<=NL)S.max=Math.max(S.max,i);if(i>=NL)S.pmax=Math.max(S.pmax,i);S.fails=0;S.hintShown=0;S.told=false;stopAI();fbEl=null;partsEl=null;
-  store.set('prog',{i:S.i,max:S.max,pmax:S.pmax});if(typeof syncSoon==='function')syncSoon();
-  if(i>=FREE){sh.stage(null);renderHead();syncKeys();const c=lessonCard();toCard(anchor||c);return;}
+function enter(i,quiet,anchor){if(!S.hold)S.noFollow=false;S.i=i;if(i<FREE&&!S.rev)bump(i);S.fails=0;S.hintShown=0;S.told=false;stopAI();fbEl=null;partsEl=null;
+  if(!S.rev)store.set('prog',{i:S.i,max:S.max,pmax:S.pmax});if(typeof syncSoon==='function')syncSoon();
+  if(i>=FREE){sh.stage(null);base(sh,MY);renderHead();syncKeys();const c=lessonCard();toCard(anchor||c);return;}
   const L=LESSONS[i];
   if(L.course==='Python'&&!PY.ready){sh.stage(null);renderHead();syncKeys();
     pyBoot().then(ok=>{if(S.i!==i)return;if(ok)enter(i,quiet,anchor);else{const c=lessonCard();toCard(anchor||c);}});return;}
@@ -3003,7 +3131,7 @@ function hintHtml(L,level){if(level<=0)return '';
 function submit(){if(pyBooting)return;const line=$('cmd').value;$('cmd').value='';S.hpos=-1;S.draft='';
   flushType();S.noFollow=false;S.hold=true;const cmdEl=print(`<span class="ps">${esc(prompt())}</span> ${esc(line)}`,'',true);
   const q=sh.py&&sh.py.wait?null:line.trim().match(/^[#＃]\s*([\s\S]*)$/);
-  const done=()=>{afterLine();settle($('out').contains(cmdEl)?cmdEl:($('out').firstElementChild||$('line')));};
+  const done=()=>{saveMy();afterLine();settle($('out').contains(cmdEl)?cmdEl:($('out').firstElementChild||$('line')));};
   if(!q&&!PY.ready&&/(^|[\s;|&])python3?(\s|$)/.test(line)){S.hold=false;
     pyBoot().then(ok=>{if(ok){S.hold=true;try{judge(sh.feed(line),cmdEl);}finally{S.hold=false;}}done();});return;}
   try{if(q)askLine(line,q[1].trim());else judge(sh.feed(line),cmdEl);}finally{S.hold=false;}
@@ -3030,7 +3158,7 @@ function judge(r,cmdEl){
   const zh=trans(r.err).map(t=>`<div class="zh">译：${esc(t)}</div>`).join('');
   if(L.check(r,sh)){stopAI();
     setFb('ok',`${zh}<div><span class="lead">对了。</span>${L.pass}</div>`);
-    enter(S.i+1,false,cmdEl);return;}
+    passStep(cmdEl);return;}
   if(L.needs&&L.needs.some(p=>!get(sh.fs,p))){S.fails++;
     setFb('warn','<div><span class="lead">这一步要用的东西不见了。</span>可能是刚才被删掉或挪走了。点右上角“帮助”里的“重来这一步”，我把现场恢复成这一步刚开始的样子。</div>');return;}
   let prog=false;if(L.parts){const n=L.parts(sh).filter(p=>p[1]).length;prog=n>S.pdone;S.pdone=n;}
@@ -3038,11 +3166,45 @@ function judge(r,cmdEl){
   /* 要做好几件事的步骤里，一条命令成功了但整步还没完，不算错 */
   if(d.count&&L.parts&&r.code===0&&!r.notFound&&!d.custom){d.count=false;d.msg=prog?'这一件做好了，接着做下一件。':'';}
   if(!d.count){if(d.msg)setFb('info',`<div>${d.msg}</div>${L.parts?partsHtml(L):''}`);else renderParts(true);return;}
-  S.fails++;const level=Math.max(S.hintShown,S.fails-1);S.hintShown=Math.min(level,3);
+  S.fails++;noteFail();const level=Math.max(S.hintShown,S.fails-1);S.hintShown=Math.min(level,3);
   const tip=!S.told&&level<1?'<div class="dim">（忘了命令或者看不懂，敲 <code>#</code> 加上你的问题就能问老师，比如 <code># 怎么回上一层</code>。）</div>':'';S.told=true;
   setFb('warn',`${zh}<div>${d.msg}</div>${hintHtml(L,Math.min(level,3))}${L.parts?partsHtml(L):''}${tip}`);
   if(cfg.auto&&aiUsable()&&!d.simple)teacher(buildPrompt('fix',r,d.msg),null,{line:r.line,diag:plain(d.msg)});
 }
+
+/* ---------- 复习和小测 ---------- */
+const MY=HOME+'/my';
+const RV=store.get('rv',{});
+function saveRV(){store.set('rv',RV);}
+function bump(i){if(i<=NL)S.max=Math.max(S.max,i);if(i>=NL)S.pmax=Math.max(S.pmax,Math.min(i,FREE));}
+function noteFail(){if(S.i>=FREE)return;const st=RV[S.i]||(RV[S.i]={f:0,n:0,t:0});st.f=Math.min(st.f+1,9);saveRV();}
+const allDone=()=>S.max>=NL&&S.pmax>=FREE;
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();};
+/* 能拿来复习的题：目标自己就说得清楚的（不是“照着上面的程序敲”那种），加上所有小测 */
+const revOK=i=>{const L=LESSONS[i];return !!L&&(L.quiz||!/上面/.test(L.goal));};
+function pickRev(n){const pool=[];for(let i=0;i<FREE;i++)if(doneAt(i)&&revOK(i))pool.push(i);const now=Date.now(),out=[];
+  const w=i=>{const st=RV[i]||{f:0,t:0};const days=st.t?Math.min((now-st.t)/864e5,14):7;return 1+st.f*2+days/3+(LESSONS[i].quiz?2:0);};
+  while(out.length<n&&pool.length){let sum=0;for(const i of pool)sum+=w(i);let x=Math.random()*sum,k=0;for(;k<pool.length-1;k++){x-=w(pool[k]);if(x<=0)break;}out.push(pool.splice(k,1)[0]);}
+  return out.sort((a,b)=>a-b);}
+function startRev(q,label){$('drawer').hidden=true;flushType();
+  if(!q.length){setFb('info','<div>还没有能拿来复习的题。先往下学几步，学过的才会进复习。</div>');return;}
+  S.rev={q,k:0,back:Math.min(S.i,FREE),clean:0,label};
+  print(`（${esc(label)}：一共 ${q.length} 题。只给目标，不给讲解和例子。想不起来可以点“帮助”要提示，也可以敲 # 问老师。中途想退出，去目录里点任意一步。）`,'sys');
+  enter(q[0]);focusCmd();}
+function endRev(cmdEl){const r=S.rev;S.rev=null;store.set('revDay',today());
+  print(`（${esc(r.label)}做完了：${r.q.length} 题里有 ${r.clean} 题是一次做对、没看提示的。${r.clean===r.q.length?'全都记得。':'没一次做对的那些，之后复习时会多出现几次。'}现在回到你原来学到的地方。）`,'sys');
+  enter(r.back,true,cmdEl);}
+function passStep(cmdEl){const i=S.i,clean=S.fails===0&&S.hintShown===0,st=RV[i]||(RV[i]={f:0,n:0,t:0});st.t=Date.now();
+  if(S.rev){st.n++;if(clean){st.f=Math.max(0,st.f-1);S.rev.clean++;}saveRV();S.rev.k++;
+    if(S.rev.k>=S.rev.q.length){endRev(cmdEl);return;}
+    enter(S.rev.q[S.rev.k],false,cmdEl);return;}
+  saveRV();bump(i+1);enter(i+1,false,cmdEl);}
+/* ---------- 自己的练习目录 ~/my：里面的东西一直留着 ---------- */
+let myLast='',myWarned=false;
+function saveMy(){const n=get(sh.fs,MY);if(!n||n.t!=='d')return;let s;try{s=JSON.stringify(n);}catch(e){return;}if(s===myLast)return;
+  if(s.length>400000){if(!myWarned){myWarned=true;print('（~/my 里的东西太多，超过了能保存的大小，新的改动暂时存不下。删掉一些大文件就好了。）','sys');}return;}
+  myLast=s;myWarned=false;store.set('my',n);}
+function loadMy(){const n=store.get('my',null);if(n&&n.t==='d'&&n.c){put(sh,MY,n);try{myLast=JSON.stringify(n);}catch(e){}}else if(!get(sh.fs,MY))put(sh,MY,D());}
 
 /* ---------- Python 引擎 ---------- */
 let pyBooting=null;
@@ -3069,7 +3231,7 @@ let ED=null;
 function edMsg(t){$('edMsg').textContent=t;}
 function openEditor(r,cmdEl){const abs=r.edit,n=get(sh.fs,abs);
   ED={abs,r,cmdEl,orig:n&&n.t==='f'?n.s:'',saved:false,sure:false,root:r.segs.some(s=>s.cmd==='nano'&&s.sudo)};
-  ED.py=/\.py$/.test(abs);ED.len=ED.orig.length;$('edIn').hidden=$('edOut').hidden=!ED.py;$('edBar').classList.toggle('py',ED.py);$('edName').textContent=basename(abs);$('edText').value=ED.orig;$('edExit').textContent='^X 退出';
+  ED.py=/\.py$/.test(abs);ED.len=ED.orig.length;ED.code=/\.(py|sh|json|js|c|html|css)$/.test(abs);$('edText').classList.toggle('code',ED.code);$('edText').wrap=ED.code?'off':'soft';$('edNums').hidden=!ED.code;setTimeout(edNums,0);$('edIn').hidden=$('edOut').hidden=!ED.py;$('edBar').classList.toggle('py',ED.py);$('edName').textContent=basename(abs);$('edText').value=ED.orig;$('edExit').textContent='^X 退出';
   edMsg(n?`读入了 ${lines(ED.orig).length} 行`:'新文件');$('editor').hidden=false;
   try{$('edText').focus({preventScroll:true});$('edText').setSelectionRange(ED.orig.length,ED.orig.length);}catch(e){}}
 function edSave(){if(!ED)return;let t=$('edText').value;const body=t&&!t.endsWith('\n')?t+'\n':t;
@@ -3081,8 +3243,8 @@ function edExit(){if(!ED)return;
   const {r,cmdEl,saved}=ED;ED=null;$('editor').hidden=true;
   r.edit=null;r.edited=true;r.saved=saved;S.hold=true;
   try{if(saved&&r.segs.some(x=>x.cmd==='crontab'))print('crontab: installing new crontab','',true);judge(r,cmdEl);}finally{S.hold=false;}
-  settle(cmdEl.isConnected?cmdEl:$('line'));focusCmd();}
-function edPut(a,b,s){const el=$('edText'),v=el.value;el.value=v.slice(0,a)+s+v.slice(b);const p=a+s.length;el.setSelectionRange(p,p);if(ED)ED.len=el.value.length;try{el.focus({preventScroll:true});}catch(e){}}
+  saveMy();settle(cmdEl.isConnected?cmdEl:$('line'));focusCmd();}
+function edPut(a,b,s){const el=$('edText'),v=el.value;el.value=v.slice(0,a)+s+v.slice(b);const p=a+s.length;el.setSelectionRange(p,p);if(ED)ED.len=el.value.length;edNums();try{el.focus({preventScroll:true});}catch(e){}}
 function edIndent(d){const el=$('edText'),v=el.value,pos=el.selectionStart,ls=v.lastIndexOf('\n',pos-1)+1;
   if(d>0){edPut(ls,ls,'    ');el.setSelectionRange(pos+4,pos+4);}
   else{const m=v.slice(ls).match(/^ {1,4}/);if(m){edPut(ls,ls+m[0].length,'');const p=Math.max(ls,pos-m[0].length);el.setSelectionRange(p,p);}}}
@@ -3093,6 +3255,13 @@ $('edText').addEventListener('input',()=>{if(!ED||!ED.py)return;const el=$('edTe
   if(v.length===ED.len+1&&pos===el.selectionEnd&&v[pos-1]==='\n'){const ps=v.lastIndexOf('\n',pos-2)+1,prev=v.slice(ps,pos-1);
     const ind=(prev.match(/^ */)||[''])[0]+(/:\s*(#.*)?$/.test(prev)?'    ':'');if(ind){edPut(pos,pos,ind);return;}}
   ED.len=v.length;});
+/* 行号和“光标在第几行”：Python 报错说的是行号，有了这个不用自己数 */
+function edNums(){if(!ED)return;const el=$('edText'),v=el.value,n=v.split('\n').length,cur=v.slice(0,el.selectionStart||0).split('\n').length;
+  $('edPos').textContent=`第 ${cur} 行 / 共 ${n} 行`;
+  if(ED.code){const g=$('edNums');if(g.dataset.n!==String(n)){g.dataset.n=String(n);let s='';for(let i=1;i<=n;i++)s+=i+'\n';g.textContent=s;}g.scrollTop=el.scrollTop;}}
+for(const ev of ['input','click','keyup','focus','select'])$('edText').addEventListener(ev,edNums);
+$('edText').addEventListener('scroll',()=>{$('edNums').scrollTop=$('edText').scrollTop;},{passive:true});
+document.addEventListener('selectionchange',()=>{if(ED&&document.activeElement===$('edText'))edNums();});
 $('edSave').addEventListener('click',edSave);$('edExit').addEventListener('click',edExit);
 $('edText').addEventListener('keydown',e=>{if(e.ctrlKey&&(e.key==='o'||e.key==='s')){e.preventDefault();edSave();}else if(e.ctrlKey&&e.key==='x'){e.preventDefault();edExit();}});
 $('edText').addEventListener('input',()=>{if(ED&&ED.sure){ED.sure=false;$('edExit').textContent='^X 退出';}});
@@ -3285,12 +3454,12 @@ for(const ev of ['touchstart','pointerdown','wheel'])$('term').addEventListener(
 
 function doHint(){const L=LESSONS[S.i];if(!L){setFb('info','<div>现在是自由练习，没有要完成的目标。</div>');return;}S.hintShown=Math.min(S.hintShown+1,3);
   setFb('info',hintHtml(L,S.hintShown));}
-function doReset(){if(S.i>=FREE||!S.snap)return;stopAI();sh.fs=clone(S.snap);sh.cwd=S.snapCwd;S.fails=0;const L=LESSONS[S.i];sh.stage(L,true);syncKeys();S.pdone=L.parts?L.parts(sh).filter(p=>p[1]).length:0;
+function doReset(){if(S.i>=FREE||!S.snap)return;stopAI();sh.fs=clone(S.snap);sh.cwd=S.snapCwd;loadMy();S.fails=0;const L=LESSONS[S.i];sh.stage(L,true);syncKeys();S.pdone=L.parts?L.parts(sh).filter(p=>p[1]).length:0;
   renderHead();setFb('info','<div>现场恢复好了，从这一步的开头再来。</div>');}
 $('btnHelp').addEventListener('click',()=>setHelp(true));
 $('btnHint').addEventListener('click',()=>{setHelp(false);doHint();focusCmd();});
 $('btnReset').addEventListener('click',()=>{setHelp(false);doReset();focusCmd();});
-$('btnAgain').addEventListener('click',()=>{setHelp(false);toCard(lessonCard());focusCmd();});
+$('btnAgain').addEventListener('click',()=>{setHelp(false);toCard(lessonCard(true));focusCmd();});
 $('askForm').addEventListener('submit',e=>{e.preventDefault();const q=$('askInput').value.trim();if(!q)return;$('askInput').value='';setHelp(false);
   if(cfg.mode==='off'){setFb('info','<div>设置里现在选的是“不用模型”。想问老师的话，去设置里换一下。</div>');return;}
   setFb('info',`<div class="dim">你问：${esc(q)}</div>`);teacher(buildPrompt('ask',null,'',q),q);focusCmd();});
@@ -3299,6 +3468,10 @@ $('askForm').addEventListener('submit',e=>{e.preventDefault();const q=$('askInpu
 function openSheet(id){$(id).hidden=false;}
 document.querySelectorAll('.sheet').forEach(s=>{if(s.id==='confirm')return;s.addEventListener('click',e=>{if(e.target===s||e.target.closest('[data-close]'))s.hidden=true;});});
 $('btnList').addEventListener('click',()=>{const t=$('toc');t.innerHTML='';const groups=[];
+  {const row=document.createElement('div');row.className='tocTop';
+    const b1=document.createElement('button');b1.type='button';b1.textContent=S.rev?'重新抽 5 题复习':'复习：抽 5 题';b1.addEventListener('click',()=>{S.rev=null;startRev(pickRev(5),'复习');});
+    const b2=document.createElement('button');b2.type='button';b2.textContent='自由练习';b2.addEventListener('click',()=>{S.rev=null;$('drawer').hidden=true;flushType();enter(FREE);focusCmd();});
+    row.appendChild(b1);row.appendChild(b2);t.appendChild(row);}
   LESSONS.forEach((L,i)=>{let g=groups[groups.length-1];if(!g||g.ch!==L.ch){g={ch:L.ch,items:[]};groups.push(g);}g.items.push(i);});
   const boxes=[0,1].map(c=>{const [a,b]=cRange(c);if(b<=a)return null;const box=document.createElement('details');box.className='course';box.open=cOf(Math.min(S.i,FREE-1))===c;
     let dn=0;for(let i=a;i<b;i++)if(doneAt(i))dn++;
@@ -3309,8 +3482,10 @@ $('btnList').addEventListener('click',()=>{const t=$('toc');t.innerHTML='';const
     const sum=document.createElement('summary');sum.innerHTML=`<span class="cn">${gi+1}. ${esc(g.ch)}</span><span class="cc">${done}/${g.items.length}</span>`;d.appendChild(sum);
     const wrap=document.createElement('div');wrap.className='steps';
     g.items.forEach(i=>{const b=document.createElement('button');b.type='button';b.className=(i===S.i?'cur ':'')+(doneAt(i)?'done':'');
-      b.innerHTML=`<span class="n">${String(i-cRange(c)[0]+1).padStart(2,'0')}</span><span>${esc(LESSONS[i].title)}</span>`;
-      b.addEventListener('click',()=>{$('drawer').hidden=true;flushType();enter(i);focusCmd();});wrap.appendChild(b);});
+      b.innerHTML=`<span class="n">${String(i-cRange(c)[0]+1).padStart(2,'0')}</span><span>${esc(LESSONS[i].title)}</span>`;if(LESSONS[i].quiz)b.classList.add('isQuiz');
+      b.addEventListener('click',()=>{S.rev=null;$('drawer').hidden=true;flushType();enter(i);focusCmd();});wrap.appendChild(b);});
+    {const q=g.items.filter(i=>doneAt(i)&&revOK(i));if(q.length){const b=document.createElement('button');b.type='button';b.className='quizBtn';
+      b.innerHTML=`<span class="n">考</span><span>考一考这一章（${q.length} 题，不给讲解）</span>`;b.addEventListener('click',()=>{S.rev=null;startRev(q,'考一考');});wrap.appendChild(b);}}
     d.appendChild(wrap);boxes[c].appendChild(d);});
   openSheet('drawer');});
 
@@ -3589,7 +3764,7 @@ $('sysReset').addEventListener('click',async()=>{
   TEACHER_SYS=TEACHER_SYS_DEFAULT;store.set('sys',null);S.qa=[];sysShow('已经恢复成默认的提示词。');});
 let wipeArmed=false;
 $('btnWipe').addEventListener('click',()=>{if(!wipeArmed){wipeArmed=true;$('wipeOut').textContent='再点一次就真的清空，回到第一步。';return;}
-  wipeArmed=false;sh.fs=newFS();sh.cwd=HOME;sh.hist=[];S.max=0;S.pmax=NL;S.recent=[];TW.q.length=0;$('out').innerHTML='';$('settings').hidden=true;enter(0,true);});
+  wipeArmed=false;sh.fs=newFS();sh.cwd=HOME;loadMy();sh.hist=[];S.max=0;S.pmax=NL;S.rev=null;for(const k of Object.keys(RV))delete RV[k];saveRV();S.recent=[];TW.q.length=0;$('out').innerHTML='';$('settings').hidden=true;enter(0,true);});
 
 /* 记住现在是不是停在最底下。只有本来就在底下，键盘弹出来时才跟到底；停在中间看东西的时候不动 */
 let atEnd=true;
@@ -3618,8 +3793,68 @@ if(window.visualViewport){const vv=window.visualViewport;let first=true;
 window.__back=()=>{if(confirmDone){confirmDone(false);return true;}if(ED){edExit();return true;}for(const id of ['sysSheet','logSheet','linkSheet','settings','drawer','help'])if(!$(id).hidden){$(id).hidden=true;return true;}return false;};
 /* ---------- 启动 ---------- */
 $('verLine').textContent=(window.NativeBridge?'安装版':'网页版')+(/^__/.test(VER)?'':' v'+VER)+' · Linux '+NL+' 步 · Python '+(LESSONS.length-NL)+' 步';
+/* ---------- 自动更新 ---------- */
+const REPO='suluan0313/terminal-class';
+let upBusy=false;
+function upShow(s){$('upText').textContent=s;$('upBox').hidden=false;}
+$('upClose').addEventListener('click',()=>{$('upBox').hidden=true;});
+window.__upProg=p=>{const n=Number(p);upShow(n>=0?`正在下载新版本……${n}%`:'正在下载新版本……');};
+window.__upState=s=>{if(s==='confirm')upShow('下载好了。在系统弹出的窗口里点“更新”。');else if(s==='done')upShow('更新装好了。');
+  else upShow('没装上：'+String(s).replace(/^fail:/,'')+'。也可以去 GitHub 的 Releases 页面手动下载安装包。');upBusy=false;};
+async function checkUpdate(manual){const o=$('upMsg'),say=s=>{if(manual)o.textContent=s;};
+  if(!NB||!NB.update){say('这个版本还不带自动更新。网页版不用更新，每次打开都是最新的。');return;}
+  if(/^__/.test(VER)){say('这是开发版，没有版本号，没法比较。');return;}
+  const tk=(cfg.ghToken||'').trim();if(!tk){say('先把 GitHub 令牌填上。');return;}
+  if(upBusy){say('正在更新中。');return;}
+  say('正在检查……');let r;
+  try{r=await httpReq('GET','https://api.github.com/repos/'+REPO+'/releases/latest',{Authorization:'Bearer '+tk,Accept:'application/vnd.github+json','User-Agent':'terminal-class'},null);}
+  catch(e){say('检查失败：'+(e&&e.message||e));return;}
+  if(r.status===401){say('GitHub 不认这个令牌：可能填错了，或者过期了。');return;}
+  if(r.status===403||r.status===404){say('这个令牌看不到存安装包的仓库（'+r.status+'）。申请令牌时要选中 terminal-class 这个仓库，并给 Contents 的只读权限。');return;}
+  if(r.status!==200){say('检查失败，GitHub 回的是 '+r.status+'。');return;}
+  let rel;try{rel=JSON.parse(r.body);}catch(e){say('GitHub 回的内容读不懂。');return;}
+  const n=parseInt(String(rel.tag_name||'').replace(/^v/,''),10),cur=parseInt(VER.split('.')[1],10),as=(rel.assets||[]).find(a=>/\.apk$/.test(a.name||''));
+  if(!(n>cur)||!as){say('已经是最新的了（v'+VER+'）。');return;}
+  say('有新版本 v1.'+n+'。');
+  const ok=await confirmBox('有新版本 v1.'+n+'（现在是 v'+VER+'，安装包 '+(as.size/1048576).toFixed(1)+' MB）。现在下载并更新吗？进度和记录都不会丢。','更新');
+  if(!ok){say('这次先不更新。下次打开还会再问。');return;}
+  if(NB.canInstall&&!NB.canInstall()){const go=await confirmBox('第一次更新，要先允许这个软件“安装应用”。点“去打开”，在系统页面里把开关打开，再回到这里，去设置里点一次“保存并检查更新”。','去打开');
+    if(go&&!NB.openInstallSetting())say('没能打开那个系统页面。去手机的设置里找“安装未知应用”，给终端小课打开。');return;}
+  upBusy=true;upShow('正在下载新版本……');$('settings').hidden=true;
+  const d=await nbCall(id=>NB.update(id,as.url,tk));
+  if(d.status!==200){upBusy=false;upShow('下载没成功：'+String(d.text).slice(0,120));}}
+$('upCheck').addEventListener('click',()=>{cfg.ghToken=$('ghToken').value.trim();store.set('cfg',cfg);checkUpdate(true);});
+$('ghToken').value=cfg.ghToken||'';
+if(!window.NativeBridge)$('upField').hidden=true;
+setTimeout(()=>{checkUpdate(false);},2500);
+
+/* ---------- 备份 ---------- */
+const BK_SKIP=new Set(['tc.cfg']);
+function bkMake(){const data={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('tc.')&&!BK_SKIP.has(k))data[k]=localStorage.getItem(k);}
+  return JSON.stringify({app:'terminal-class',kind:'backup',v:1,when:new Date().toISOString(),linux:NL,python:LESSONS.length-NL,data});}
+async function bkApply(text){const o=$('bkMsg');let b;try{b=JSON.parse(String(text).trim());}catch(e){o.textContent='这不是一份备份：内容读不懂。要选“终端小课备份”开头的那个文件，或者把里面的内容完整粘贴进来。';return;}
+  if(!b||b.app!=='terminal-class'||b.kind!=='backup'||!b.data||typeof b.data!=='object'){o.textContent='这个文件不是终端小课的备份。';return;}
+  const keys=Object.keys(b.data).filter(k=>k.startsWith('tc.')&&!BK_SKIP.has(k)&&typeof b.data[k]==='string');
+  const ok=await confirmBox('导入这份备份（'+String(b.when||'').slice(0,10)+' 导出的）？现在的进度、记录和 ~/my 里的文件会被它整个换掉。接口密钥不受影响。','导入');if(!ok){o.textContent='没有导入。';return;}
+  try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith('tc.')&&!BK_SKIP.has(k))localStorage.removeItem(k);}
+    for(const k of keys)localStorage.setItem(k,b.data[k]);}catch(e){o.textContent='导入时出错了：'+(e&&e.message||e);return;}
+  o.textContent='导入好了，马上重新打开。';setTimeout(()=>location.reload(),600);}
+$('bkOut').addEventListener('click',async()=>{const o=$('bkMsg');saveMy();const text=bkMake(),name='终端小课备份-'+today()+'.txt';
+  if(NB&&NB.saveText){o.textContent='正在保存……';const r=await nbCall(id=>NB.saveText(id,name,text));
+    if(r.status===200){o.textContent='存好了：'+r.text+'。用文件管理器能找到，建议再传一份到别处（网盘、聊天软件的文件传输都行）。';return;}
+    o.textContent='存成文件没成功（'+String(r.text).slice(0,60)+'）。';}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();a.remove();o.textContent='已经交给浏览器下载：'+name;}
+  catch(e){$('bkPaste').hidden=false;$('bkText').value=text;o.textContent='没法存成文件。备份内容放在上面的框里了，全选复制出去，自己找个地方存好。';}});
+$('bkIn').addEventListener('click',async()=>{const o=$('bkMsg');
+  if(NB&&NB.pickText){o.textContent='请在弹出来的界面里选备份文件……';const r=await nbCall(id=>NB.pickText(id));
+    if(r.status===200){bkApply(r.text);return;}
+    o.textContent=(r.text||'没有选文件')+'。也可以把备份文件的内容粘贴到下面的框里导入。';}
+  else o.textContent='把备份文件里的全部内容粘贴到下面的框里，再点导入。';
+  $('bkPaste').hidden=false;});
+$('bkGo').addEventListener('click',()=>{const v=$('bkText').value.trim();if(!v){$('bkMsg').textContent='框里还是空的。';return;}bkApply(v);});
 function start(saved){const p=saved&&typeof saved.i==='number'?saved:store.get('prog',{i:0,max:0});
-  S.max=Math.min(p.max||0,NL);S.pmax=Math.min(Math.max(p.pmax||NL,NL),FREE);enter(Math.min(p.i||0,FREE),true);S.live=true;}
+  S.max=Math.min(p.max||0,NL);S.pmax=Math.min(Math.max(p.pmax||NL,NL),FREE);loadMy();enter(Math.min(p.i||0,FREE),true);S.live=true;
+  {let d=0;for(let i=0;i<FREE;i++)if(doneAt(i)&&revOK(i))d++;if(d>=5&&store.get('revDay','')!==today())print('（今天还没复习。右上角“目录”最上面有“复习：抽 5 题”，从学过的里面随机考你，花不了几分钟。）','sys');}}
 try{window.claude?.hot?.snapshot?.(()=>({i:S.i,max:S.max,pmax:S.pmax}));}catch(e){}
 if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data??{});
 (async()=>{try{sampleFn=(await window.claude?.use?.('sample'))||null;}catch(e){sampleFn=null;}})();

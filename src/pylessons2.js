@@ -392,4 +392,3 @@ FL({ch:'小项目：待办清单',title:'用一用自己做的工具',file:'todo
  wrong:(r,sh)=>{const q=fp(r,'todo.py');if(!q)return null;const t=todoList(sh)||[];if(q.argv.length>=3&&q.argv[1]==='add')return t.length>=2?'+记下了，现在清单里有 '+t.length+' 件事。不带参数运行一次，把它们列出来：<code>python3 todo.py</code>':'+记下了。再记一件，凑够两件。';if(q.argv.length===1&&t.length<2)return '+清单列出来了，不过里面还不到两件事。再用 <code>python3 todo.py add 某件事</code> 记一件。';return '不带参数运行时，应该把清单里的每件事都打印出来。';},
  pass:'你做出了一个真正能用的工具：能接收命令、能保存数据、关掉再开也不丢。从 <code>print("你好")</code> 一路走到这里，变量、判断、循环、列表、字典、函数、模块、文件、报错处理、类，Python 的主干你已经都走过一遍了。往后就是多写：想到什么小麻烦事，就试着写个程序去解决它。忘了什么随时敲 <code>#</code> 问。'}),
 );
-for(const L of PYL)LESSONS.push(L);
