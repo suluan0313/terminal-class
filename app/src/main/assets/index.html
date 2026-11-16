@@ -3167,7 +3167,7 @@ function judge(r,cmdEl){
   if(d.count&&L.parts&&r.code===0&&!r.notFound&&!d.custom){d.count=false;d.msg=prog?'这一件做好了，接着做下一件。':'';}
   if(!d.count){if(d.msg)setFb('info',`<div>${d.msg}</div>${L.parts?partsHtml(L):''}`);else renderParts(true);return;}
   S.fails++;noteFail();const level=Math.max(S.hintShown,S.fails-1);S.hintShown=Math.min(level,3);
-  const tip=!S.told&&level<1?'<div class="dim">（忘了命令或者看不懂，敲 <code>#</code> 加上你的问题就能问老师，比如 <code># 怎么回上一层</code>。）</div>':'';S.told=true;
+  const tip='';S.told=true;
   setFb('warn',`${zh}<div>${d.msg}</div>${hintHtml(L,Math.min(level,3))}${L.parts?partsHtml(L):''}${tip}`);
   if(cfg.auto&&aiUsable()&&!d.simple)teacher(buildPrompt('fix',r,d.msg),null,{line:r.line,diag:plain(d.msg)});
 }
@@ -3853,7 +3853,7 @@ $('bkIn').addEventListener('click',async()=>{const o=$('bkMsg');
   $('bkPaste').hidden=false;});
 $('bkGo').addEventListener('click',()=>{const v=$('bkText').value.trim();if(!v){$('bkMsg').textContent='框里还是空的。';return;}bkApply(v);});
 function start(saved){const p=saved&&typeof saved.i==='number'?saved:store.get('prog',{i:0,max:0});
-  S.max=Math.min(p.max||0,NL);S.pmax=Math.min(Math.max(p.pmax||NL,NL),FREE);loadMy();enter(Math.min(p.i||0,FREE),true);S.live=true;
+  S.max=Math.min(p.max||0,NL);S.pmax=Math.min(Math.max(p.pmax||NL,NL),FREE);loadMy();print('（忘了命令或者看不懂，随时敲 # 加上你的问题问老师，比如 # 怎么回上一层）','sys',true);enter(Math.min(p.i||0,FREE),true);S.live=true;
   {let d=0;for(let i=0;i<FREE;i++)if(doneAt(i)&&revOK(i))d++;if(d>=5&&store.get('revDay','')!==today())print('（今天还没复习。右上角“目录”最上面有“复习：抽 5 题”，从学过的里面随机考你，花不了几分钟。）','sys');}}
 try{window.claude?.hot?.snapshot?.(()=>({i:S.i,max:S.max,pmax:S.pmax}));}catch(e){}
 if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data??{});

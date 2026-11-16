@@ -199,6 +199,12 @@ setTimeout(()=>{checkUpdate(false);},2500);
 
 /* ---------- 备份 ---------- */""")
 
+
+# ================= “敲 # 问老师”的提醒：只在打开时最上面说一次，不再每一步都重复 =================
+m2=re.search(r"const tip=!S\.told&&level<1\?'<div class=\"dim\">[^']*</div>':'';",t);assert m2
+t=t.replace(m2.group(0),"const tip='';")
+rep("loadMy();enter(Math.min(p.i||0,FREE),true);S.live=true;","loadMy();print('（忘了命令或者看不懂，随时敲 # 加上你的问题问老师，比如 # 怎么回上一层）','sys',true);enter(Math.min(p.i||0,FREE),true);S.live=true;")
+
 open(p,'w',encoding='utf8').write(t)
 m=re.search(r'<script>([\s\S]*)</script>',t)
 open('/tmp/all.js','w',encoding='utf8').write(m.group(1))
